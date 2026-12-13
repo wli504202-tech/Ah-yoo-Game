@@ -21,6 +21,7 @@ const GOOGLE = {
   exchangeUrl: 'https://ahyoo-gamer-v3.pages.dev/api/outh-account/exchange',
 };
 
+app.disableHardwareAcceleration();
 let win;
 function createWindow() {
   win = new BrowserWindow({
@@ -32,6 +33,8 @@ function createWindow() {
   });
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
   win.once('ready-to-show', () => win.show());
+  win.on('resize', () => { if (!win.isDestroyed()) win.webContents.invalidate(); });
+  win.on('maximize', () => { if (!win.isDestroyed()) win.webContents.invalidate(); });
   win.webContents.setWindowOpenHandler(({ url }) => { shell.openExternal(url); return { action: 'deny' }; });
 }
 app.whenReady().then(createWindow);

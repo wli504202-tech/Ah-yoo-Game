@@ -1,4 +1,5 @@
 *{box-sizing:border-box;margin:0;padding:0}
+[hidden]{display:none!important}
 :root{--bg:#0a1226;--panel:rgba(13,20,42,.86);--panel2:rgba(20,30,60,.92);--line:rgba(120,170,255,.25);--text:#eaf1ff;--muted:#9db4dd;--blue:#3ea6ff;--violet:#8b6cff;--gold:#ffc93c;--green:#37d99a;--red:#ff6b7a}
 html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--text);font-family:"Microsoft JhengHei","PingFang TC","Noto Sans TC",system-ui,sans-serif}
 button{font:inherit;color:inherit;background:none;border:none;cursor:pointer}

@@ -2,13 +2,13 @@
 
 這份文件寫給負責 Ah yoo~ Game 啟動器 v1.4.0 的 Muse：AI CITY 遊戲端已經完成的部分、啟動器需要補上的登入帶入與雲端儲存，以及雙方約定的格式。照這份做，遊戲就能顯示啟動器帳號的名稱、頭像與 ID，存檔也能依帳號分開並同步雲端。
 
-## 遊戲端已完成（v1.0.0）
+## 遊戲端已完成（v1.0.1）
 
 - 載入畫面：商業帝國圖（`src/renderer/assets/loading.jpg`，已包進 EXE/ZIP）＋下方真實進度條（蓋住圖上畫死的 72%）＋右下角轉圈，依序顯示「啟動遊戲中... → 登入中... → 已抓取啟動器帳號... → 預先加載中... → 加載成功」。前往其他城市／世界、讀取存檔時也會再顯示這張圖。
 - 帳號抓取：遊戲主程式依序檢查三個來源（見下），抓到就直接進首頁並在首頁與遊戲右上角顯示帳號頭像、名稱、ID 與帳號類型（Google／本地）。
 - 抓不到帳號：顯示遊戲自己的登入 UI，含本地帳號註冊／登入（加鹽雜湊存 `%APPDATA%\AI CITY\aicity-accounts.json`）與 Google 綁定按鈕（開網站 `https://ahyoo-gamer-v3.pages.dev/#/outh-account`，用應用程式／電腦版 Client ID，loopback 回傳一次性 code，再呼叫 `/api/outh-account/exchange` 交換；玩家不需 Client Secret）。
 - 存檔：IndexedDB（資料庫 `ai-city`，key 格式 `<provider>:<accountId>:slot<auto|1|2|3>`）＋ LocalStorage 備援；自動存檔＋3 手動槽；匯出／匯入 JSON；Google 帳號有雲端上傳／下載按鈕（呼叫網站 `/api/aicity/*`，後端未完成時提示並保留本機存檔）。
-- 打包：`AI-CITY-Setup-1.0.0.exe`（NSIS，可選安裝路徑、桌面與開始功能表捷徑、支援靜默安裝 `/S`，主程式 `AI CITY.exe`）與 `AI-CITY-Windows-1.0.0.zip`（解壓後根目錄就是 `AI CITY.exe`）。
+- 打包：`AI-CITY-Setup-1.0.1.exe`（NSIS，可選安裝路徑、桌面與開始功能表捷徑、支援靜默安裝 `/S`，主程式 `AI CITY.exe`）與 `AI-CITY-Windows-1.0.1.zip`（解壓後根目錄就是 `AI CITY.exe`）。
 
 ## 啟動器 v1.4.0 需要做的事
 
@@ -49,7 +49,7 @@ Node 產生方式：`Buffer.from(JSON.stringify(obj), 'utf8').toString('base64ur
 
 ### 2. 下載與安裝 AI CITY
 
-- Release：Tag `ai-city-v1.0.0`，資產 `AI-CITY-Setup-1.0.0.exe` 與 `AI-CITY-Windows-1.0.0.zip`。
+- Release：Tag `v1.0.1_AI_CITY`，資產 `AI-CITY-Setup-1.0.1.exe` 與 `AI-CITY-Windows-1.0.1.zip`。
 - 建議啟動器優先下載 ZIP 到 `download/ai-city/`、解壓到 `download/ai-city/installed/`，尋找 `AI CITY.exe` 啟動（免管理員權限、更新方便）；或下載 EXE 安裝檔並以 `/S` 靜默安裝後尋找主程式。兩種遊戲都能接受。
 - 遊戲版本資訊在倉庫 `Ah yoo~ Game/Ah yoo~ AI CITY/version.json`（含 gameId、version、executable、installer、zip、silentInstallArgs、releaseTag），可用來檢查更新。不要改 `Ah yoo~ Game/version.json`，那是啟動器自己的更新檔。
 

@@ -1,5 +1,5 @@
 'use strict';
-/* AI CITY — 智慧城市 v1.0.0
+/* AI CITY — 智慧城市 v1.0.1
    城市建設 / 經營模擬 / 資源管理 / 居民生活模擬。
    帳號：優先抓 Ah yoo~ Game 啟動器帶入的帳號（名稱、頭像、ID）；
    抓不到時顯示遊戲自己的登入 UI（本地帳號 / Google 綁定）。
@@ -268,8 +268,8 @@ async function enterWithAccount(acc, stepText) {
       S = saved && saved.cities ? saved : newSave();
       applyAccountUI();
       renderWorldList();
-      $('continueBtn').disabled = !saved;
-      $('continueBtn').textContent = saved ? '繼續遊戲' : '繼續遊戲（尚無存檔）';
+      $('continueBtn').disabled = false;
+      $('continueBtn').textContent = saved ? '繼續遊戲' : '開始遊戲';
     },
   });
   $('homeView').hidden = false;
@@ -322,7 +322,7 @@ function unlocked(def) {
 }
 function cityLevel() {
   const c = city();
-  return clamp(1 + Math.floor(Math.log10(Math.max(10, c.pop)) * 2.2) + c.stage, 1, 10);
+  return clamp(1 + Math.floor(Math.max(0, Math.log10(Math.max(10, c.pop) / 60)) * 2) + Math.floor(c.stage / 2), 1, 10);
 }
 function computeStats() {
   const c = city();
@@ -546,7 +546,7 @@ function screenToTile(mx, my) {
   const y = Math.floor((dy / (TILE_H / 2) - dx / (TILE_W / 2)) / 2 + 0.5);
   return { x, y };
 }
-function centerCamera() { cam = { x: innerWidth / 2, y: innerHeight / 2 - GRID * TILE_H / 4, zoom: Math.min(1.15, innerWidth / 1250) }; }
+function centerCamera() { cam = { x: innerWidth / 2, y: innerHeight / 2 - GRID * TILE_H / 4, zoom: Math.min(1.35, innerWidth / 1100) }; }
 const playableRadius = () => Math.min(12, 8 + city().stage);
 const inPlayable = (x, y) => Math.max(Math.abs(x - 13), Math.abs(y - 13)) <= playableRadius();
 function shade(hex, f) {

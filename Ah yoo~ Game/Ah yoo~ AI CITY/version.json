@@ -1,1 +1,15 @@
-{"accountArg":"--ahyoo-account=<base64url-json>","downloadFolder":"download/ai-city","executable":"AI CITY.exe","gameId":"ai-city","installer":"AI-CITY-Setup-1.0.0.exe","name":"AI CITY — 智慧城市","notes":"首版：城市建設、經營模擬、資源與居民系統、任務、科技、事件、存檔，以及啟動器帳號對接。","releaseTag":"ai-city-v1.0.0","silentInstallArgs":["/S"],"version":"1.0.0","zip":"AI-CITY-Windows-1.0.0.zip"}
+{
+  "accountArg": "--ahyoo-account=<base64url-json>",
+  "downloadFolder": "download/ai-city",
+  "executable": "AI CITY.exe",
+  "gameId": "ai-city",
+  "installer": "AI-CITY-Setup-1.0.1.exe",
+  "name": "AI CITY — 智慧城市",
+  "notes": "修復：首頁被隱藏彈窗覆蓋導致畫面變暗、按鈕點不到；放大視窗黑屏；首次遊玩開始按鈕。",
+  "releaseTag": "v1.0.1_AI_CITY",
+  "silentInstallArgs": [
+    "/S"
+  ],
+  "version": "1.0.1",
+  "zip": "AI-CITY-Windows-1.0.1.zip"
+}
