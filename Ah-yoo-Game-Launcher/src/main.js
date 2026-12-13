@@ -213,22 +213,44 @@ ipcMain.handle('game:launch', async (_e, { gameId, account } = {}) => {
   const state = getGameState(gameId);
   const target = state.executablePath;
   if (!target || !fs.existsSync(target)) throw new Error('還找不到已安裝的遊戲檔案，請先下載遊戲');
-  const args = [];
+
   const env = { ...process.env };
+  delete env.AHYOO_ACCOUNT_JSON;
+  let args = [];
+  let accountTransport = launcherAccount ? 'session-file' : 'none';
+
   if (launcherAccount) {
-    const encoded = Buffer.from(JSON.stringify(launcherAccount), 'utf8').toString('base64url');
-    args.push(`--ahyoo-account=${encoded}`);
-    env.AHYOO_ACCOUNT_JSON = JSON.stringify(launcherAccount);
+    const json = JSON.stringify(launcherAccount);
+    const encoded = Buffer.from(json, 'utf8').toString('base64url');
+    // 使用者上傳的頭像可能是很長的 data URL。Windows 啟動參數有長度上限，
+    // 太長時不要塞進參數／環境變數，改讓遊戲讀 launcher-session.json 裡的完整帳號。
+    if (encoded.length <= 12000) {
+      args = [`--ahyoo-account=${encoded}`];
+      env.AHYOO_ACCOUNT_JSON = json;
+      accountTransport = 'argument';
+    }
   }
-  const child = spawn(target, args, {
+
+  const spawnGame = (spawnArgs, spawnEnv) => spawn(target, spawnArgs, {
     cwd: path.dirname(target),
     detached: true,
     stdio: 'ignore',
     windowsHide: false,
-    env,
+    env: spawnEnv,
   });
+
+  let child;
+  try {
+    child = spawnGame(args, env);
+  } catch (err) {
+    if (err?.code !== 'ENAMETOOLONG' || !args.length) throw err;
+    const fallbackEnv = { ...env };
+    delete fallbackEnv.AHYOO_ACCOUNT_JSON;
+    child = spawnGame([], fallbackEnv);
+    accountTransport = 'session-file';
+  }
   child.unref();
-  return { launched: true, path: target, accountId: launcherAccount?.id || '' };
+  return { launched: true, path: target, accountId: launcherAccount?.id || '', accountTransport };
 });
 
 ipcMain.handle('download:start', async (_e, options = {}) => {

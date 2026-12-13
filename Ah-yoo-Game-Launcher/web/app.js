@@ -859,7 +859,7 @@ $('checkUpdateBtn').onclick = () => checkForUpdate(true);
 $('checkUpdateBtn2').onclick = () => checkForUpdate(true);
 $('previewUpdateBtn').onclick = () => showUpdate({
   version: CFG.appVersion,
-  notes: '● 開啟第一款遊戲 AI CITY — 智慧城市\n● 點擊下載會顯示下載中、安裝中，完成後開始遊戲\n● 有新資料時會顯示更新說明與「更新遊戲」\n● 更新完成會顯示更新成功，再啟動遊戲\n● 啟動器帳號會帶入 AI CITY',
+  notes: '● 修復 AI CITY 啟動失敗 spawn ENAMETOOLONG\n● 開啟第一款遊戲 AI CITY — 智慧城市\n● 點擊下載會顯示下載中、安裝中，完成後開始遊戲\n● 有新資料時會顯示更新說明與「更新遊戲」\n● 更新完成會顯示更新成功，再啟動遊戲\n● 啟動器帳號會帶入 AI CITY',
   downloadUrl: `https://github.com/${CFG.githubOwner}/${CFG.githubRepo}/releases`,
   preview: true,
 });
