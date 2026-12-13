@@ -171,3 +171,16 @@ footer{color:var(--muted);font-size:13px;margin-top:38px}
 .update-progress-track i{display:block;height:100%;width:0;background:#ffd21f;transition:width .25s ease}
 @keyframes update-bubble-in{from{opacity:0;transform:translateY(18px) scale(.96)}to{opacity:1;transform:none}}
 @keyframes update-avatar-bounce{0%,100%{transform:translateY(0)}50%{transform:translateY(-5px)}}
+
+/* AI CITY Release / 遊戲更新 */
+.status-pill.update-pill{background:#4a3a08;color:#ffe27a;border:1px solid rgba(255,210,31,.45)}
+.status-pill.ready-pill{background:#123a2a;color:#8ff0bd}
+.release-box{border:1px solid var(--line);border-radius:12px;padding:16px;background:#121722;margin-top:4px}
+.release-box.has-update{border-color:rgba(255,210,31,.55);background:#1d1a10}
+.release-box-head{display:flex;justify-content:space-between;gap:14px;align-items:flex-start}
+.release-box-head strong{line-height:1.45}
+.release-box-head span{flex:0 0 auto;color:#7cc7ff;font-weight:900}
+.release-notes{white-space:pre-line;color:#d6dae3!important;line-height:1.7;margin-top:10px}
+.release-box small{display:block;color:var(--muted);margin-top:10px;line-height:1.55;word-break:break-word}
+.game-update-alert{display:inline-block;margin:4px 0 14px;padding:6px 12px;border-radius:999px;background:#4a3a08;color:#ffe27a;font-weight:900}
+.game-update-notes{text-align:left;background:#121722;border:1px solid var(--line);border-radius:12px;padding:16px}

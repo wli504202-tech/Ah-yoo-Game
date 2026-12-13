@@ -6,13 +6,15 @@ Windows 遊戲啟動器：本地登入、Google 登入、側邊欄主頁、遊�
 
 - **登入 / 註冊**：使用者名稱 2–24 字元、密碼至少 6 字元。登入後會先跳出「這是你嗎？」確認帳號頭像與名稱，按「是，進入主頁」才進入主頁。本地帳號密碼以 SHA-256＋鹽雜湊儲存，不存明文。
 - **主頁**：左側欄選單，右側為歡迎區與遊戲列表；每款遊戲以「左圖片、右名稱與介紹」的橫向卡片顯示。第一款遊戲「AI CITY — 智慧城市」使用 4:3 藍天俯瞰城市封面；點擊卡片會開啟左側 9:16 男女角色眺望城市的詳情彈窗，角色仿造頭像人物。第二款「GLITCH WORLD — 故障世界」使用 4:3 故障城市封面，詳情圖為兩人被故障感染、女生伸手拉起男生。第三款「DREAM HOTEL — 夢境旅館」使用 4:3 粉框櫃檯封面與 Q 版客房，詳情圖為兩人一起在旅館工作。
-- **GitHub 抓檔**：圖片仍從 `wli504202-tech/gameplay-cloud-Download` 用 GitHub raw URL 載入；遊戲庫用 GitHub API 抓 `wli504202-tech/Ah-yoo-Game` 倉庫的「Ah yoo~ Game」資料夾，資料夾還沒建立時自動改抓該倉庫根目錄的 `.zip/.apk/.exe/.msi/.7z/.rar` 遊戲檔。遊戲與啟動器更新都下載到啟動器專案資料夾的 `download/`；遊戲下載完成後會顯示「安裝中」並自動觸發安裝檔，安裝完成後詳情按鈕改為「啟動遊戲」。三款遊戲本體仍在開發中，最後的 GitHub 抓取對應會在遊戲完成後再接上。啟動器原始碼則放在 `Ah-yoo-Game` 倉庫的 `Ah-yoo-Game-Launcher/` 資料夾。
-- **更新彈窗**：啟動時自動檢查新版本，有新版彈出「以後再說 / 立即下載」。設定區可手動檢查，也可「預覽更新彈窗」。
-- **Google 登入 / 綁定**：EXE 版走 OAuth 2.0＋PKCE＋loopback。Google 電腦版用戶端仍需要 Client Secret；Secret 只會加密存在使用者自己的電腦，不進原始碼或 GitHub。名稱與頭像可修改，Google 帳號會同步到使用者自己的 Drive 應用程式資料夾，本地帳號則只存本機。
+- **AI CITY 下載與更新（v1.4.0）**：第一款遊戲「AI CITY — 智慧城市」已開放。啟動器會抓 GitHub Release「Ah yoo~ Game - AI CITY」（例如 Tag `v1.0.0_AI_CITY`），優先下載免安裝 ZIP 到 `download/ai-city/`，依序顯示「下載中… → 安裝中… → 開始遊戲」，解壓後尋找 `AI CITY.exe`。已安裝版本會記錄在 `download/game-state.json`；GitHub 有更高版本時，卡片與詳情會顯示「有新的資料需要更新」，並像啟動器更新一樣彈出 Release 說明，詳情下方按鈕改為「更新遊戲」，點擊後顯示「更新中… → 更新成功 → 啟動遊戲」。更新會先完整解壓到暫存區並驗證主程式，成功後才換掉舊版。
+- **GitHub 抓檔**：圖片仍從 `wli504202-tech/gameplay-cloud-Download` 用 GitHub raw URL 載入；遊戲庫也會抓 `wli504202-tech/Ah-yoo-Game` 倉庫「Ah yoo~ Game」資料夾裡的其他遊戲檔。遊戲與啟動器更新都下載到啟動器專案資料夾的 `download/`。啟動器原始碼放在 `Ah-yoo-Game` 倉庫的 `Ah-yoo-Game-Launcher/` 資料夾。
+- **帳號帶入遊戲**：登入成功後，啟動器會把顯示名稱、頭像、ID、信箱與帳號類型寫入 `%APPDATA%\Ah yoo~\launcher-session.json`，啟動 AI CITY 時再以 `--ahyoo-account=<base64url JSON>` 與環境變數帶入；不傳密碼、Client Secret 或 Google token。登出時會刪除 session 檔。
+- **更新彈窗**：啟動時自動檢查啟動器新版本，有新版彈出「以後再說 / 立即下載」。啟動器只認 `Ah-yoo-Game-Setup-*.exe` 或純版本 Tag（例如 `v1.4.0`）的 Release，不會把 AI CITY Release 誤認成啟動器更新。設定區可手動檢查，也可「預覽更新彈窗」。
+- **Google 登入 / 綁定（v1.3.0）**：更改 Google 登入方式。點擊後會開啟 `https://ahyoo-gamer-v3.pages.dev/#/outh-account`，網站可使用目前已在網頁上登入的帳號，或讓玩家改用其他 Google 帳號；登入完成後網站回傳一次性 code 給啟動器，啟動器接收後完成登入。玩家不需要 Client Secret。名稱與頭像可修改；若網站回傳 Google token，資料可同步到使用者自己的 Drive 應用程式資料夾，否則先存在本機。
 
 ## 安裝方式
 
-1. 執行 `Ah-yoo-Game-Setup-1.2.0.exe`。
+1. 執行 `Ah-yoo-Game-Setup-1.4.0.exe`。
 2. 選擇**為自己安裝 / 所有人**。
 3. **選擇安裝路徑**（可改到任意資料夾）。
 4. 檢查 `download`：沒有下載檔案就直接下一步；已有檔案時，選擇**移除全部**或**保留儲存檔案**。
@@ -25,14 +27,16 @@ Windows 遊戲啟動器：本地登入、Google 登入、側邊欄主頁、遊�
 
 ## 遊戲檔案放哪裡
 
-把遊戲檔放進 GitHub 倉庫 **`Ah-yoo-Game`** 的 **`Ah yoo~ Game/`** 資料夾（例如 `Ah yoo~ Game/我的遊戲-v1.0.zip`），玩家按「重新整理」就會看到並可下載。資料夾不存在時，啟動器會顯示該倉庫根目錄現有的遊戲檔。（圖片仍放在 `gameplay-cloud-Download` 倉庫，不用搬。）
+AI CITY 使用 GitHub Release 發布：標題用 `Ah yoo~ Game - AI CITY`，Tag 用 `v1.0.0_AI_CITY` 這種格式，資產同時放 `AI-CITY-Setup-1.0.0.exe` 與 `AI-CITY-Windows-1.0.0.zip`；啟動器會優先抓 ZIP。之後發新版時把版本號提高（例如 `v1.1.0_AI_CITY`），Release 說明會顯示在遊戲更新彈窗與詳情下方。
+
+其他遊戲檔可放進 GitHub 倉庫 **`Ah-yoo-Game`** 的 **`Ah yoo~ Game/`** 資料夾，玩家按「重新整理」就會看到並可下載。（圖片仍放在 `gameplay-cloud-Download` 倉庫，不用搬。）
 
 ## 如何發布新版本（讓啟動器彈更新）
 
 二選一：
 
 **方法 A：GitHub Release（推薦）**
-在 `Ah-yoo-Game` 倉庫建立 Release，Tag 用新版本號（例如 `v1.0.1`），把新的安裝包 `.exe` 附在 Release 資產，更新內容寫在 Release 說明。啟動器會抓該倉庫的 `releases/latest` 比對版本。
+在 `Ah-yoo-Game` 倉庫建立 Release，Tag 用新版本號（例如 `v1.0.1`），把新的安裝包 `.exe` 附在 Release 資產，更新內容寫在 Release 說明。啟動器會抓該倉庫的 Releases 清單，只挑啟動器安裝包 Release 比對版本；AI CITY 的遊戲 Release 不會被誤認成啟動器更新。
 
 **方法 B：version.json**
 在 `Ah-yoo-Game` 倉庫根目錄或其 `Ah yoo~ Game/` 資料夾放 `version.json`：
@@ -47,18 +51,11 @@ Windows 遊戲啟動器：本地登入、Google 登入、側邊欄主頁、遊�
 
 版本號比啟動器目前版本（`src/renderer/config.js` 的 `appVersion`，打包時也要同步改 `package.json` 的 `version`）新時，玩家就會看到更新彈窗。
 
-## Google 帳號綁定設定
+## Google 登入設定（v1.3.0）
 
-Google 綁定需要你自己的 OAuth Client ID（免費）：
+v1.3.0 更改 Google 登入方式：啟動器點擊 Google 登入後，會開啟網站 `https://ahyoo-gamer-v3.pages.dev/#/outh-account` 並傳送應用程式 ID、loopback `redirect_uri`、`state` 與 PKCE challenge。網站頁面要抓取目前已登入的網站帳號，並提供第二個選項「使用其他 Google 帳號登入」；玩家選好後，網站產生一次性 code 並重新轉回啟動器，啟動器再呼叫 `https://ahyoo-gamer-v3.pages.dev/api/outh-account/exchange` 換取帳號資料。
 
-1. 到 [Google Cloud Console](https://console.cloud.google.com/) 建立專案。
-2. 在 Google Auth Platform 填基本資料，目標對象選「外部」。啟動器要求 `openid`、`email`、`profile` 與 `drive.appdata`；後者只能存取啟動器自己的 Drive 應用程式資料夾，不能讀取其他 Drive 檔案。正式公開前再完成品牌設定並發布應用程式。
-3. 在「用戶端 → 建立用戶端」分別建立兩個 OAuth 用戶端：
-   - EXE 版：應用程式類型選「**電腦版應用程式**」。
-   - 網頁版：選「**網頁應用程式**」，並把網站來源與網頁版完整網址（例如 `https://你的網域/index.html`）分別加入「已授權的 JavaScript 來源」與「已授權的重新導向 URI」；本機測試可用 `http://localhost:埠號/index.html`。
-4. 在 Google Cloud「API 和服務 → 程式庫」啟用 **Google Drive API**。
-5. 把 Client ID 寫進 `src/renderer/config.js`，或在啟動器設定貼上。第一次 Google 登入時，啟動器會請使用者貼上電腦版用戶端的 Client Secret；它只會用 Electron safeStorage 加密存在該台電腦，不要貼到聊天、網站前端或 GitHub。
-6. 按「使用 Google 帳號登入 / 綁定」，在瀏覽器完成授權，再確認「這是你嗎？」即可進入主頁。
+兩個 ID 不要混用：網站原本 `login` 使用網頁 ID；`outh-account` 使用應用程式 ID `775151356322-7sjs9eue38mqko0f6j5ocbsnqq7pccb1.apps.googleusercontent.com`。給網頁 Muse 的完整實作提示詞在 `docs/outh-account-web-prompt.md`。
 
 ## 開發指令
 
@@ -85,16 +82,16 @@ build/icon.ico         安裝包圖示
 ## 新手教學：怎麼用（一步一步）
 
 ### 我是玩家，怎麼安裝和玩？
-1. 下載 `Ah-yoo-Game-Setup-1.2.0.exe`，點兩下執行。
+1. 下載 `Ah-yoo-Game-Setup-1.4.0.exe`，點兩下執行。
 2. 如果 Windows 跳出藍色警告「Windows 已保護您的電腦」，按「其他資訊」→「仍要執行」（這是因為沒有買程式碼簽章證書，不是病毒）。
 3. 安裝精靈依序選：為自己安裝／所有人 → **安裝路徑**（可以改到 D 槽等任意資料夾）→ download 已有檔案時選移除全部／保留儲存檔案 → **應用程式版或網頁版**（不確定就選應用程式版）→ 安裝。
 4. 打開桌面上的「Ah yoo~ Game」，第一次先按「註冊新帳號」，自己取一個使用者名稱和密碼（這是存在你電腦裡的本地帳號，不用信箱、不用錢）。
-5. 進去後在遊戲庫看到遊戲，按「下載遊戲」即可；之後有新版本，啟動器會自己跳出更新視窗，按「立即下載」就好。
+5. 進去後點第一款「AI CITY — 智慧城市」，按「下載遊戲」；畫面會依序顯示下載中、安裝中，完成後按「開始遊戲」。之後 AI CITY 有新資料，詳情下方會出現「更新遊戲」，更新完成會顯示更新成功。
 
 ### 我是作者，怎麼放遊戲、發新版本？
-1. 遊戲檔：到 GitHub 倉庫 `Ah-yoo-Game` 的 `Ah yoo~ Game/` 資料夾，把遊戲壓縮檔（zip 等）上傳進去，玩家重新整理遊戲庫就看得到。（啟動器原始碼放同一倉庫的 `Ah-yoo-Game-Launcher/` 資料夾；圖片仍在 `gameplay-cloud-Download`。）
-2. 啟動器新版本：改 `package.json` 和 `src/renderer/config.js` 的版本號（例如 1.0.1），執行 `npm run dist` 打包，把新的 Setup exe 用 `Ah-yoo-Game` 倉庫的 GitHub Release 發布（Tag 寫 `v1.0.1`），或更新 `Ah yoo~ Game/version.json`，玩家下次打開啟動器就會跳更新彈窗。
-3. Google 登入（可選）：照上面設定 Client ID、啟用 Drive API，第一次登入時在啟動器貼上 Client Secret；Secret 只存在自己的電腦。
+1. AI CITY 新版本：在 `Ah-yoo-Game` 倉庫建立 Release，標題寫 `Ah yoo~ Game - AI CITY`，Tag 寫 `v1.1.0_AI_CITY` 這種格式，附上新版 Setup EXE 與 Windows ZIP，更新內容寫在 Release 說明。已安裝舊版的玩家會看到「有新的資料需要更新」與「更新遊戲」。
+2. 啟動器新版本：改 `package.json` 和 `src/renderer/config.js` 的版本號，執行 `npm run dist` 打包，把新的 `Ah-yoo-Game-Setup-x.x.x.exe` 用 GitHub Release 發布（Tag 寫 `v1.4.0` 這種純版本格式），玩家下次打開啟動器就會跳更新彈窗。
+3. Google 登入：網站需先完成 `outh-account` 頁面與 `/api/outh-account/exchange`；完成後玩家點 Google 登入會開啟網站選帳號，再自動回啟動器，不需要 Client Secret。
 
 ## 免費範圍說明
 

@@ -10,14 +10,22 @@ let pendingUpdate = null;
 let pendingIdentity = null;
 let pendingAvatarDataUrl = '';
 let githubGames = [];
+let githubReleases = [];
+let releasesPromise = null;
+let aiCityRelease = null;
+let pendingGameUpdate = null;
+let promptedGameUpdateKey = '';
 const gameStates = {};
 const activeGameDownloads = {};
+const activeGameOperations = {};
+const gameButtonOverrides = {};
 
 /* ---------- 工具 ---------- */
 function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 3600); }
 function esc(s) { return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 function fmtSize(n) { if (!n && n !== 0) return '未知大小'; const u = ['B', 'KB', 'MB', 'GB']; let i = 0; while (n >= 1024 && i < 3) { n /= 1024; i++; } return n.toFixed(i ? 1 : 0) + ' ' + u[i]; }
-function cmpVer(a, b) { const pa = String(a).replace(/^v/, '').split('.').map(Number), pb = String(b).replace(/^v/, '').split('.').map(Number); for (let i = 0; i < 3; i++) { if ((pa[i] || 0) !== (pb[i] || 0)) return (pa[i] || 0) - (pb[i] || 0); } return 0; }
+function parseVersion(value) { const m = String(value || '').match(/(\d+)\.(\d+)\.(\d+)/); return m ? `${Number(m[1])}.${Number(m[2])}.${Number(m[3])}` : ''; }
+function cmpVer(a, b) { const pa = parseVersion(a).split('.').map(Number), pb = parseVersion(b).split('.').map(Number); for (let i = 0; i < 3; i++) { if ((pa[i] || 0) !== (pb[i] || 0)) return (pa[i] || 0) - (pb[i] || 0); } return 0; }
 async function sha256(text) { const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)); return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join(''); }
 function openUrl(url) { if (window.ahyooNative) window.ahyooNative.openExternal(url); else window.open(url, '_blank', 'noopener'); }
 
@@ -53,6 +61,33 @@ function renderProfile() {
     : '你目前使用本地帳號，遊戲會整理在這裡；綁定 Google 後可同步名稱與頭像。';
 }
 
+function launcherAccountPayload(username = currentUser) {
+  if (!username) return null;
+  const user = loadUsers()[username] || {};
+  const profile = ensureProfile(user, username);
+  const google = user.google || null;
+  return {
+    id: google?.sub || username,
+    name: profile.displayName || google?.name || username,
+    avatar: profile.avatar || google?.picture || DEFAULT_AVATAR,
+    email: google?.email || '',
+    provider: google ? 'google' : 'local',
+    source: 'launcher',
+  };
+}
+async function syncLauncherAccount(username = currentUser) {
+  const account = launcherAccountPayload(username);
+  if (account && window.ahyooNative?.setLauncherAccount) {
+    try { await window.ahyooNative.setLauncherAccount(account); } catch (_) {}
+  }
+  return account;
+}
+async function clearLauncherAccount() {
+  if (window.ahyooNative?.clearLauncherAccount) {
+    try { await window.ahyooNative.clearLauncherAccount(); } catch (_) {}
+  }
+}
+
 function setMode(m) {
   mode = m;
   document.querySelector('.tabs').classList.toggle('register', m === 'register');
@@ -76,10 +111,11 @@ function showIdentity(username) {
   $('identitySub').textContent = user.google ? user.google.email : '本地帳號 · ' + username;
   $('identityModal').hidden = false;
 }
-$('identityNo').onclick = () => {
+$('identityNo').onclick = async () => {
   pendingIdentity = null;
   $('identityModal').hidden = true;
   localStorage.removeItem('ahyoo_session');
+  await clearLauncherAccount();
   toast('已返回登入畫面');
 };
 $('identityYes').onclick = () => {
@@ -135,15 +171,19 @@ function enterApp(name) {
   $('appView').hidden = false;
   $('verBadge').textContent = 'v' + CFG.appVersion;
   $('currentVersion').textContent = CFG.appVersion;
-  $('clientIdInput').value = getClientId();
   pendingAvatarDataUrl = '';
   renderProfile();
   renderGoogle();
+  syncLauncherAccount(name);
   showPanel('home');
   loadGames();
   checkForUpdate(false);
 }
-$('logoutBtn').onclick = () => { localStorage.removeItem('ahyoo_session'); location.reload(); };
+$('logoutBtn').onclick = async () => {
+  localStorage.removeItem('ahyoo_session');
+  await clearLauncherAccount();
+  location.reload();
+};
 
 /* ---------- 個人資料編輯 ---------- */
 $('profileAvatarInput').onchange = () => {
@@ -172,6 +212,7 @@ async function persistProfile(profile) {
   user.profile = profile;
   saveUsers(users);
   renderProfile();
+  await syncLauncherAccount();
   if (!user.google) return 'local';
   await saveGoogleProfile(user.google, profile);
   return 'google';
@@ -203,30 +244,224 @@ async function fetchJson(url) { const r = await fetch(url, { headers: { Accept: 
 function gameSlug(name) {
   return String(name || 'game').replace(/\.[^.]+$/, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'game';
 }
-async function loadGames() {
+function releaseSearchText(rel) {
+  return [rel?.name, rel?.tag_name, ...(rel?.assets || []).map((a) => a.name)].join(' ').toLowerCase();
+}
+function isAiCityRelease(rel) {
+  const text = releaseSearchText(rel);
+  return text.includes('ai city') || text.includes('ai-city') || text.includes('ai_city') || text.includes('智慧城市');
+}
+function isLauncherRelease(rel) {
+  if (!rel || rel.draft || isAiCityRelease(rel)) return false;
+  const assets = rel.assets || [];
+  if (assets.some((a) => /^Ah-yoo-Game-Setup-.*\.exe$/i.test(a.name))) return true;
+  return /^v\d+\.\d+\.\d+$/i.test(String(rel.tag_name || '').trim());
+}
+function chooseAiCityAsset(rel) {
+  const assets = rel?.assets || [];
+  return assets.find((a) => /AI-CITY.*\.zip$/i.test(a.name))
+    || assets.find((a) => /\.zip$/i.test(a.name))
+    || assets.find((a) => /AI-CITY-Setup.*\.exe$/i.test(a.name))
+    || assets.find((a) => /\.exe$/i.test(a.name))
+    || null;
+}
+function normalizeAiCityRelease(rel) {
+  const asset = chooseAiCityAsset(rel);
+  if (!asset?.browser_download_url) return null;
+  const version = parseVersion(rel.tag_name) || parseVersion(rel.name) || parseVersion(asset.name);
+  if (!version) return null;
+  return {
+    title: rel.name || 'Ah yoo~ Game - AI CITY',
+    tag: rel.tag_name || '',
+    version,
+    notes: rel.body || '這個版本沒有填寫更新說明。',
+    filename: asset.name,
+    downloadUrl: asset.browser_download_url,
+    size: asset.size || 0,
+    sha256: String(asset.digest || '').replace(/^sha256:/i, ''),
+    htmlUrl: rel.html_url || '',
+    publishedAt: rel.published_at || rel.created_at || '',
+    fromFallback: false,
+  };
+}
+function fallbackAiCityRelease() {
+  const f = CFG.aiCityFallbackRelease || {};
+  return f.downloadUrl ? { ...f, fromFallback: true } : null;
+}
+async function fetchReleases(force = false) {
+  const now = Date.now();
+  if (!force && githubReleases.length && now - (fetchReleases.fetchedAt || 0) < 60000) return githubReleases;
+  if (!force && releasesPromise) return releasesPromise;
+  releasesPromise = (async () => {
+    const releases = await fetchJson(`${API}/releases?per_page=30`);
+    githubReleases = Array.isArray(releases) ? releases.filter((r) => !r.draft) : [];
+    fetchReleases.fetchedAt = Date.now();
+    return githubReleases;
+  })();
+  try {
+    return await releasesPromise;
+  } finally {
+    releasesPromise = null;
+  }
+}
+async function ensureAiCityRelease(force = false) {
+  try {
+    const releases = await fetchReleases(force);
+    const candidates = releases
+      .filter(isAiCityRelease)
+      .map(normalizeAiCityRelease)
+      .filter(Boolean)
+      .sort((a, b) => cmpVer(b.version, a.version) || String(b.publishedAt).localeCompare(String(a.publishedAt)));
+    aiCityRelease = candidates[0] || fallbackAiCityRelease();
+  } catch (_) {
+    aiCityRelease = aiCityRelease || fallbackAiCityRelease();
+  }
+  return aiCityRelease;
+}
+function installedGameVersion(gameId, state = gameStates[gameId]) {
+  return parseVersion(state?.version)
+    || parseVersion(localStorage.getItem('ahyoo_game_version_' + gameId))
+    || parseVersion(state?.packagePath)
+    || '';
+}
+function aiCityUpdateAvailable(state = gameStates['ai-city']) {
+  if (!state?.installed || !aiCityRelease?.version) return false;
+  const installedVersion = installedGameVersion('ai-city', state);
+  return !installedVersion || cmpVer(aiCityRelease.version, installedVersion) > 0;
+}
+function renderAiCity() {
+  const state = gameStates['ai-city'] || {};
+  const release = aiCityRelease;
+  const installed = !!state.installed;
+  const installedVersion = installedGameVersion('ai-city', state);
+  const update = aiCityUpdateAvailable(state);
+  const latestVersion = release?.version || '';
+  const pillText = update
+    ? '第一款遊戲 · 有新的資料需要更新'
+    : installed
+      ? `第一款遊戲 · 已安裝${installedVersion ? ' v' + installedVersion : ''}`
+      : latestVersion
+        ? `第一款遊戲 · v${latestVersion} 可下載`
+        : '第一款遊戲 · 正在抓取 Release';
+  const stateText = update
+    ? '狀態：有新的資料需要更新'
+    : installed
+      ? '狀態：已安裝'
+      : latestVersion
+        ? '狀態：可下載'
+        : '狀態：正在確認';
+  const versionText = update
+    ? `版本：v${installedVersion || '未知'} → v${latestVersion}`
+    : installed
+      ? `版本：v${installedVersion || latestVersion || '未知'}`
+      : `最新版本：${latestVersion ? 'v' + latestVersion : '—'}`;
+
+  for (const id of ['aiCityStatusPill', 'aiCityDetailPill']) {
+    const el = $(id);
+    if (!el) continue;
+    el.textContent = pillText;
+    el.classList.toggle('update-pill', update);
+    el.classList.toggle('ready-pill', installed && !update);
+  }
+  if ($('aiCityCardState')) $('aiCityCardState').textContent = stateText;
+  if ($('aiCityDetailState')) $('aiCityDetailState').textContent = stateText;
+  if ($('aiCityCardVersion')) $('aiCityCardVersion').textContent = versionText;
+  if ($('aiCityDetailVersion')) $('aiCityDetailVersion').textContent = versionText;
+
+  const box = $('aiCityReleaseBox');
+  if (box && release) {
+    box.classList.toggle('has-update', update);
+    $('aiCityReleaseTitle').textContent = update
+      ? `有新的資料需要更新 · ${release.title}`
+      : installed
+        ? `已安裝最新版本 · ${release.title}`
+        : `GitHub Release：${release.title}`;
+    $('aiCityReleaseVersion').textContent = 'v' + release.version;
+    $('aiCityReleaseNotes').textContent = release.notes || '這個版本沒有填寫更新說明。';
+    $('aiCityReleaseAsset').textContent = `${release.filename}${release.size ? ' · ' + fmtSize(release.size) : ''} · 會下載到 download/ai-city/，下載後自動安裝`;
+  }
+  setGameButton('ai-city', state);
+  if (update) maybePromptAiCityUpdate();
+}
+function showGameUpdate() {
+  const state = gameStates['ai-city'] || {};
+  if (!aiCityRelease || !aiCityUpdateAvailable(state)) return false;
+  pendingGameUpdate = aiCityRelease;
+  const installedVersion = installedGameVersion('ai-city', state);
+  $('gameUpdTitle').textContent = aiCityRelease.title;
+  $('gameUpdFrom').textContent = installedVersion ? 'v' + installedVersion : '目前版本';
+  $('gameUpdTo').textContent = 'v' + aiCityRelease.version;
+  $('gameUpdNotes').textContent = aiCityRelease.notes || '這個版本沒有填寫更新說明。';
+  $('gameUpdateModal').hidden = false;
+  promptedGameUpdateKey = `${aiCityRelease.tag}:${aiCityRelease.version}`;
+  return true;
+}
+function maybePromptAiCityUpdate(force = false) {
+  if (!currentUser || !aiCityRelease || !aiCityUpdateAvailable()) return;
+  const key = `${aiCityRelease.tag}:${aiCityRelease.version}`;
+  if (!force && promptedGameUpdateKey === key) return;
+  setTimeout(() => {
+    if (!$('updateModal').hidden || !$('gameUpdateModal').hidden) return;
+    if (promptedGameUpdateKey !== key) showGameUpdate();
+  }, 500);
+}
+$('gameUpdLater').onclick = () => {
+  $('gameUpdateModal').hidden = true;
+  toast('好的，AI CITY 詳情裡仍可按「更新遊戲」');
+};
+$('gameUpdNow').onclick = () => {
+  $('gameUpdateModal').hidden = true;
+  const button = document.querySelector('[data-game-action="ai-city"]');
+  handleGameAction('ai-city', null, button);
+};
+
+async function loadGames(force = false) {
   const grid = $('gameGrid');
   grid.innerHTML = '<div class="skeleton"></div>'.repeat(2);
   $('libraryEmpty').hidden = true;
-  $('librarySource').textContent = '正在從 GitHub 抓取遊戲檔案…';
-  try {
-    let items, source;
+  $('librarySource').textContent = '正在從 GitHub 抓取 AI CITY Release 與遊戲檔案…';
+
+  const contentsPromise = (async () => {
     try {
-      items = await fetchJson(`${API}/contents/${encodeURIComponent(CFG.gameFolder)}?ref=${CFG.githubBranch}`);
-      source = `來源：GitHub / ${CFG.gameFolder} 資料夾`;
+      const items = await fetchJson(`${API}/contents/${encodeURIComponent(CFG.gameFolder)}?ref=${CFG.githubBranch}`);
+      return { items, source: `GitHub / ${CFG.gameFolder} 資料夾` };
     } catch (e) {
       if (e.status !== 404) throw e;
-      items = await fetchJson(`${API}/contents/?ref=${CFG.githubBranch}`);
-      source = `「${CFG.gameFolder}」資料夾還沒建立，先顯示倉庫根目錄的遊戲檔`;
+      const items = await fetchJson(`${API}/contents/?ref=${CFG.githubBranch}`);
+      return { items, source: `「${CFG.gameFolder}」資料夾還沒建立，先顯示倉庫根目錄的遊戲檔` };
     }
-    const games = (Array.isArray(items) ? items : []).filter((f) => f.type === 'file' && /\.(zip|apk|exe|msi|7z|rar)$/i.test(f.name));
-    githubGames = games;
-    $('librarySource').textContent = source + ` · 另有 ${games.length} 個遊戲檔`;
-    if (!games.length) {
-      grid.innerHTML = '';
-      $('emptyText').textContent = '目前沒有其他遊戲檔案。把遊戲放進 GitHub 的「' + CFG.gameFolder + '」資料夾後，按重新整理就會出現在這裡。';
-      $('libraryEmpty').hidden = false;
-      return;
+  })();
+  const [releaseResult, contentsResult] = await Promise.allSettled([
+    ensureAiCityRelease(force),
+    contentsPromise,
+  ]);
+  if (releaseResult.status === 'fulfilled') aiCityRelease = releaseResult.value;
+
+  let games = [];
+  let contentsSource = '';
+  if (contentsResult.status === 'fulfilled') {
+    contentsSource = contentsResult.value.source;
+    games = (Array.isArray(contentsResult.value.items) ? contentsResult.value.items : [])
+      .filter((f) => f.type === 'file' && /\.(zip|apk|exe|msi|7z|rar)$/i.test(f.name))
+      .filter((f) => !/ai[-_ ]?city/i.test(f.name));
+  }
+  githubGames = games;
+
+  if (aiCityRelease) {
+    $('librarySource').textContent = `來源：GitHub Release / ${aiCityRelease.title} v${aiCityRelease.version}`
+      + (aiCityRelease.fromFallback ? '（API 暫時抓不到，先用已發布版本）' : '')
+      + (games.length ? ` · 另有 ${games.length} 個遊戲檔` : '');
+  } else {
+    $('librarySource').textContent = contentsSource || '連線 GitHub 失敗';
+  }
+
+  if (!games.length) {
+    grid.innerHTML = '';
+    $('libraryEmpty').hidden = !!aiCityRelease;
+    if (!aiCityRelease) {
+      $('emptyText').textContent = '目前抓不到 AI CITY Release，請確認網路後重試；GitHub API 未登入時每小時有次數上限。';
     }
+  } else {
     grid.innerHTML = games.map((g) => {
       const ext = g.name.split('.').pop().toLowerCase();
       const title = g.name.replace(/\.[^.]+$/, '');
@@ -242,19 +477,27 @@ async function loadGames() {
       </article>`;
     }).join('');
     grid.querySelectorAll('[data-dl]').forEach((b) => b.onclick = () => handleGameAction(b.dataset.gameId, { url: b.dataset.dl, filename: b.dataset.name }, b));
-    refreshAllGameStates();
-  } catch (e) {
-    grid.innerHTML = '';
-    $('librarySource').textContent = '連線 GitHub 失敗';
-    $('emptyText').textContent = '抓不到遊戲庫（' + e.message + '）。請確認網路後重試；GitHub API 未登入時每小時有次數上限。';
-    $('libraryEmpty').hidden = false;
   }
+  await refreshGameState('ai-city');
+  refreshAllGameStates();
 }
 function setGameButton(gameId, state) {
   document.querySelectorAll(`[data-game-action="${gameId}"], [data-game-id="${gameId}"]`).forEach((button) => {
     if (activeGameDownloads[gameId]) return;
     button.disabled = false;
-    button.textContent = state?.installed || state?.status === 'installed' ? '啟動遊戲' : '下載遊戲';
+    if (gameButtonOverrides[gameId]) {
+      button.textContent = gameButtonOverrides[gameId];
+      return;
+    }
+    if (gameId === 'ai-city') {
+      button.textContent = aiCityUpdateAvailable(state)
+        ? '更新遊戲'
+        : state?.installed
+          ? '開始遊戲'
+          : '下載遊戲';
+    } else {
+      button.textContent = state?.installed || state?.status === 'installed' ? '啟動遊戲' : '下載遊戲';
+    }
   });
 }
 async function refreshGameState(gameId) {
@@ -264,10 +507,18 @@ async function refreshGameState(gameId) {
   }
   if (!state) {
     const installed = localStorage.getItem('ahyoo_game_installed_' + gameId) === '1';
-    state = { gameId, status: installed ? 'installed' : 'not-downloaded', installed };
+    state = {
+      gameId,
+      status: installed ? 'installed' : 'not-downloaded',
+      installed,
+      version: localStorage.getItem('ahyoo_game_version_' + gameId) || '',
+    };
   }
+  if (!state.version) state.version = localStorage.getItem('ahyoo_game_version_' + gameId) || '';
+  if (state.version) localStorage.setItem('ahyoo_game_version_' + gameId, state.version);
   gameStates[gameId] = state;
-  setGameButton(gameId, state);
+  if (gameId === 'ai-city') renderAiCity();
+  else setGameButton(gameId, state);
   return state;
 }
 function refreshAllGameStates() {
@@ -286,35 +537,97 @@ function findFeaturedGameFile(gameId) {
   }) || null;
 }
 async function handleGameAction(gameId, source, button) {
-  const state = await refreshGameState(gameId);
-  if (state.installed || state.status === 'installed') {
+  if (activeGameDownloads[gameId]) return;
+  let state = await refreshGameState(gameId);
+  if (gameId === 'ai-city') {
+    await ensureAiCityRelease(false);
+    state = gameStates[gameId] || state;
+    renderAiCity();
+  }
+  const updateAvailable = gameId === 'ai-city' && aiCityUpdateAvailable(state);
+
+  if ((state.installed || state.status === 'installed') && !updateAvailable) {
     try {
-      if (window.ahyooNative?.launchGame) await window.ahyooNative.launchGame(gameId);
-      else toast('網頁版不能直接啟動本機遊戲，請使用應用程式版');
-      if (window.ahyooNative?.launchGame) toast('正在啟動遊戲…');
+      if (!window.ahyooNative?.launchGame) {
+        toast('網頁版不能直接啟動本機遊戲，請使用應用程式版');
+        return;
+      }
+      const account = await syncLauncherAccount();
+      await window.ahyooNative.launchGame(gameId, account);
+      toast(gameId === 'ai-city' ? '正在開始 AI CITY…' : '正在啟動遊戲…');
     } catch (e) { toast('啟動失敗：' + (e.message || e)); }
     return;
   }
 
-  const file = source?.url ? source : findFeaturedGameFile(gameId);
+  let file = source?.url ? source : null;
+  let operation = 'install';
+  let metadata = {};
+  if (gameId === 'ai-city') {
+    if (!aiCityRelease?.downloadUrl) {
+      toast('抓不到 Ah yoo~ Game - AI CITY Release，請確認網路後按重新整理');
+      return;
+    }
+    operation = state.installed ? 'update' : 'install';
+    file = { url: aiCityRelease.downloadUrl, filename: aiCityRelease.filename };
+    metadata = {
+      version: aiCityRelease.version,
+      releaseTag: aiCityRelease.tag,
+      releaseTitle: aiCityRelease.title,
+      executableName: 'AI CITY.exe',
+      expectedSha256: aiCityRelease.sha256 || '',
+    };
+  } else if (!file) {
+    file = findFeaturedGameFile(gameId);
+  }
   if (!file?.url && !file?.download_url) {
     toast('遊戲還在開發中，下載檔還沒上傳；版面與黃色按鈕已先做好');
     return;
   }
+
   const url = file.url || file.download_url;
   const filename = file.filename || file.name;
   activeGameDownloads[gameId] = true;
-  const buttons = button ? [button] : [...document.querySelectorAll(`[data-game-action="${gameId}"]`)];
-  buttons.forEach((b) => { b.disabled = true; b.textContent = '下載中 0%'; });
+  activeGameOperations[gameId] = operation;
+  delete gameButtonOverrides[gameId];
+  const buttons = [...new Set([
+    ...(button ? [button] : []),
+    ...document.querySelectorAll(`[data-game-action="${gameId}"], [data-game-id="${gameId}"]`),
+  ])];
+  buttons.forEach((b) => {
+    b.disabled = true;
+    b.textContent = operation === 'update' ? '更新中 0%' : '下載中 0%';
+  });
   try {
-    const result = await downloadFile(url, filename, { kind: 'game', gameId, autoInstall: true });
-    if (!window.ahyooNative) localStorage.setItem('ahyoo_game_installed_' + gameId, '1');
-    gameStates[gameId] = result || { status: 'installed', installed: true };
-    toast('安裝完成，可以啟動遊戲了');
+    const result = await downloadFile(url, filename, {
+      kind: 'game',
+      gameId,
+      autoInstall: true,
+      operation,
+      ...metadata,
+    });
+    if (!window.ahyooNative) {
+      toast(operation === 'update'
+        ? '網頁版已開啟更新下載；完整自動更新請使用應用程式版'
+        : '網頁版已開啟下載；解壓後執行 AI CITY.exe，完整自動安裝請使用應用程式版');
+      return;
+    }
+    if (metadata.version) localStorage.setItem('ahyoo_game_version_' + gameId, metadata.version);
+    localStorage.setItem('ahyoo_game_installed_' + gameId, '1');
+    gameStates[gameId] = result || { status: 'installed', installed: true, version: metadata.version || '' };
+    if (operation === 'update') {
+      gameButtonOverrides[gameId] = '更新成功';
+      buttons.forEach((b) => { b.disabled = true; b.textContent = '更新成功'; });
+      toast('更新成功，可以啟動遊戲了');
+      await new Promise((resolve) => setTimeout(resolve, 1200));
+      gameButtonOverrides[gameId] = '啟動遊戲';
+    } else {
+      toast(gameId === 'ai-city' ? '安裝完成，可以開始遊戲了' : '安裝完成，可以啟動遊戲了');
+    }
   } catch (e) {
-    toast('下載或安裝失敗：' + (e.message || e));
+    toast((operation === 'update' ? '更新失敗：' : '下載或安裝失敗：') + (e.message || e));
   } finally {
     delete activeGameDownloads[gameId];
+    delete activeGameOperations[gameId];
     await refreshGameState(gameId);
   }
 }
@@ -334,10 +647,11 @@ function hideUpdateProgress(delay = 0) {
 
 async function downloadFile(url, name, options = {}) {
   const kind = options.kind || 'game';
+  const operation = options.operation || 'install';
   if (!window.ahyooNative) {
     if (kind === 'update') showUpdateProgress(100, 'installing');
     openUrl(url);
-    toast(kind === 'update' ? '已開啟更新下載；網頁版下載完成後請手動開啟安裝程式' : '已開啟下載連結');
+    if (kind === 'update') toast('已開啟更新下載；網頁版下載完成後請手動開啟安裝程式');
     if (kind === 'update') hideUpdateProgress(2600);
     return { status: 'downloaded' };
   }
@@ -346,9 +660,15 @@ async function downloadFile(url, name, options = {}) {
   } else {
     $('downloadBar').hidden = false;
     $('downloadFill').style.width = '0%';
-    $('downloadText').textContent = `準備下載：${name}（0%）`;
+    $('downloadText').textContent = operation === 'update'
+      ? `更新中… 準備下載 ${name}（0%）`
+      : `下載中… 準備下載 ${name}（0%）`;
   }
-  toast(kind === 'update' ? '開始下載啟動器更新' : '開始下載：' + name);
+  toast(kind === 'update'
+    ? '開始下載啟動器更新'
+    : operation === 'update'
+      ? `開始更新遊戲${options.version ? ' v' + options.version : ''}`
+      : '開始下載：' + name);
   try {
     const result = await window.ahyooNative.download(url, name, options);
     if (kind === 'update') {
@@ -356,15 +676,15 @@ async function downloadFile(url, name, options = {}) {
       toast('更新下載完成，正在開啟安裝程式');
     } else {
       $('downloadFill').style.width = '100%';
-      $('downloadText').textContent = `安裝完成：${name}`;
-      toast('安裝完成：' + name);
+      $('downloadText').textContent = operation === 'update' ? `更新成功：${name}` : `安裝完成：${name}`;
     }
     return result;
   } catch (e) {
     if (kind === 'update') hideUpdateProgress(600);
+    else $('downloadText').textContent = operation === 'update' ? '更新失敗，請再試一次' : '下載或安裝失敗，請再試一次';
     throw e;
   } finally {
-    if (kind !== 'update') setTimeout(() => $('downloadBar').hidden = true, 1600);
+    if (kind !== 'update') setTimeout(() => $('downloadBar').hidden = true, 2200);
   }
 }
 if (window.ahyooNative?.onDownloadProgress) window.ahyooNative.onDownloadProgress((p) => {
@@ -372,21 +692,39 @@ if (window.ahyooNative?.onDownloadProgress) window.ahyooNative.onDownloadProgres
     showUpdateProgress(p.percent, p.phase);
     return;
   }
+  const operation = p.operation || activeGameOperations[p.gameId] || 'install';
   $('downloadBar').hidden = false;
   $('downloadFill').style.width = (p.percent >= 0 ? p.percent : 40) + '%';
-  if (p.phase === 'installing') $('downloadText').textContent = `安裝中… ${p.filename || ''}`;
-  else if (p.phase === 'installed') $('downloadText').textContent = `安裝完成：${p.filename || ''}`;
-  else $('downloadText').textContent = p.percent >= 0 ? `下載中… ${p.percent}%（${fmtSize(p.done)} / ${fmtSize(p.total)}）` : `下載中… ${fmtSize(p.done)}`;
+  if (p.phase === 'installing') {
+    $('downloadText').textContent = operation === 'update'
+      ? `更新中… 正在安裝 ${p.filename || ''}`
+      : `安裝中… ${p.filename || ''}`;
+  } else if (p.phase === 'installed') {
+    $('downloadText').textContent = operation === 'update'
+      ? `更新成功：${p.filename || ''}`
+      : `安裝完成：${p.filename || ''}`;
+  } else {
+    const progress = p.percent >= 0
+      ? `${p.percent}%（${fmtSize(p.done)} / ${fmtSize(p.total)}）`
+      : fmtSize(p.done);
+    $('downloadText').textContent = operation === 'update'
+      ? `更新中… 下載 ${progress}`
+      : `下載中… ${progress}`;
+  }
   if (p.gameId && activeGameDownloads[p.gameId]) {
     document.querySelectorAll(`[data-game-action="${p.gameId}"], [data-game-id="${p.gameId}"]`).forEach((button) => {
       button.disabled = true;
-      button.textContent = p.phase === 'installing' ? '安裝中…' : p.phase === 'installed' ? '啟動遊戲' : `下載中 ${Math.max(0, p.percent)}%`;
+      if (p.phase === 'installing') button.textContent = operation === 'update' ? '更新中…（安裝中）' : '安裝中…';
+      else if (p.phase === 'installed') button.textContent = operation === 'update' ? '更新成功' : '開始遊戲';
+      else button.textContent = operation === 'update'
+        ? `更新中 ${Math.max(0, p.percent)}%`
+        : `下載中 ${Math.max(0, p.percent)}%`;
     });
   }
 });
-$('refreshGames').onclick = loadGames;
-$('heroRefresh').onclick = loadGames;
-$('retryGames').onclick = loadGames;
+$('refreshGames').onclick = () => loadGames(true);
+$('heroRefresh').onclick = () => loadGames(true);
+$('retryGames').onclick = () => loadGames(true);
 $('openRepoBtn').onclick = () => openUrl(`https://github.com/${CFG.githubOwner}/${CFG.githubRepo}`);
 
 /* ---------- 三款遊戲詳情 ---------- */
@@ -400,7 +738,7 @@ document.querySelectorAll('[data-game-action]').forEach((button) => {
 });
 
 /* ---------- AI CITY 詳情 ---------- */
-function openAiCityDetail() { $('gameDetailModal').hidden = false; refreshGameState('ai-city'); }
+function openAiCityDetail() { delete gameButtonOverrides['ai-city']; $('gameDetailModal').hidden = false; ensureAiCityRelease(false).then(() => refreshGameState('ai-city')); }
 function closeAiCityDetail() { $('gameDetailModal').hidden = true; }
 $('aiCityCard').onclick = openAiCityDetail;
 $('aiCityDetailBtn').onclick = (e) => { e.stopPropagation(); openAiCityDetail(); };
@@ -429,26 +767,64 @@ $('dreamDetailModal').onclick = (e) => { if (e.target === $('dreamDetailModal'))
 /* ---------- 更新檢查 ---------- */
 async function checkForUpdate(manual) {
   if (manual) toast('正在檢查新版本…');
-  let info = null;
+  const candidates = [];
+
   try {
-    const rel = await fetchJson(`${API}/releases/latest`);
-    const asset = (rel.assets || []).find((a) => /\.exe$/i.test(a.name)) || (rel.assets || [])[0];
-    info = { version: rel.tag_name, notes: rel.body || rel.name || '', downloadUrl: asset?.browser_download_url || rel.html_url, filename: asset?.name };
-  } catch (_) {
-    for (const p of [`${CFG.gameFolder}/version.json`, 'version.json']) {
-      try {
-        const r = await fetch(`${RAW}/${p.split('/').map(encodeURIComponent).join('/')}?t=${Date.now()}`);
-        if (r.ok) { const j = await r.json(); info = { version: j.version, notes: j.notes || '', downloadUrl: j.downloadUrl, filename: (j.downloadUrl || '').split('/').pop() }; break; }
-      } catch (_) {}
+    const releases = await fetchReleases(!!manual);
+    for (const rel of releases.filter(isLauncherRelease)) {
+      const asset = (rel.assets || []).find((a) => /^Ah-yoo-Game-Setup-.*\.exe$/i.test(a.name))
+        || (rel.assets || []).find((a) => /\.exe$/i.test(a.name));
+      const version = parseVersion(rel.tag_name) || parseVersion(asset?.name);
+      if (version && asset?.browser_download_url) {
+        candidates.push({
+          version,
+          notes: rel.body || rel.name || '',
+          downloadUrl: asset.browser_download_url,
+          filename: asset.name,
+        });
+      }
     }
+  } catch (_) {}
+
+  // version.json 是備援；只接受啟動器安裝包，避免把 AI CITY Release 誤認成啟動器更新。
+  for (const p of [`${CFG.gameFolder}/version.json`, 'version.json']) {
+    try {
+      const r = await fetch(`${RAW}/${p.split('/').map(encodeURIComponent).join('/')}?t=${Date.now()}`);
+      if (!r.ok) continue;
+      const j = await r.json();
+      if (j.version && /Ah-yoo-Game-Setup-.*\.exe(?:\?|$)/i.test(j.downloadUrl || '')) {
+        candidates.push({
+          version: parseVersion(j.version),
+          notes: j.notes || '',
+          downloadUrl: j.downloadUrl,
+          filename: (j.downloadUrl || '').split('/').pop().split('?')[0],
+        });
+      }
+      break;
+    } catch (_) {}
   }
-  if (info?.version && cmpVer(info.version, CFG.appVersion) > 0) { showUpdate(info); return true; }
-  if (manual) toast(info ? `已是最新版本 v${CFG.appVersion}` : '目前查不到版本資訊');
+
+  candidates.sort((a, b) => cmpVer(b.version, a.version));
+  const info = candidates[0] || null;
+  if (info?.version && cmpVer(info.version, CFG.appVersion) > 0) {
+    showUpdate(info);
+    return true;
+  }
+
+  if (manual) {
+    await ensureAiCityRelease(false);
+    await refreshGameState('ai-city');
+    if (aiCityUpdateAvailable()) {
+      showGameUpdate();
+      return true;
+    }
+    toast(info ? `啟動器已是最新版本 v${CFG.appVersion}，AI CITY 也沒有新資料` : '目前查不到啟動器版本資訊');
+  }
   return false;
 }
 function showUpdate(info) {
   pendingUpdate = info;
-  const version = String(info.version).replace(/^v/, '');
+  const version = parseVersion(info.version) || String(info.version).replace(/^v/, '');
   const displayVersion = version.replace(/\.0$/, '');
   $('updTitle').textContent = `Ah yoo~ Game Launcher v${displayVersion}`;
   $('updFrom').textContent = 'v' + CFG.appVersion;
@@ -456,7 +832,11 @@ function showUpdate(info) {
   $('updNotes').textContent = info.notes || '新版本帶來了更好的體驗，建議立即更新。';
   $('updateModal').hidden = false;
 }
-$('updLater').onclick = () => { $('updateModal').hidden = true; toast('好的，下次啟動會再提醒你'); };
+$('updLater').onclick = () => {
+  $('updateModal').hidden = true;
+  toast('好的，下次啟動會再提醒你');
+  maybePromptAiCityUpdate();
+};
 $('updNow').onclick = async () => {
   $('updateModal').hidden = true;
   if (!pendingUpdate?.downloadUrl) return;
@@ -479,7 +859,7 @@ $('checkUpdateBtn').onclick = () => checkForUpdate(true);
 $('checkUpdateBtn2').onclick = () => checkForUpdate(true);
 $('previewUpdateBtn').onclick = () => showUpdate({
   version: CFG.appVersion,
-  notes: '● 修復登入後進不了主頁\n● 修復 Google 綁定\n● 主頁改成側邊欄與遊戲列表\n● 新增 AI CITY、GLITCH WORLD 與 DREAM HOTEL 三款遊戲\n● 下載改存專案 download 資料夾並自動安裝\n● 更新時左下角顯示頭像聊天框進度',
+  notes: '● 開啟第一款遊戲 AI CITY — 智慧城市\n● 點擊下載會顯示下載中、安裝中，完成後開始遊戲\n● 有新資料時會顯示更新說明與「更新遊戲」\n● 更新完成會顯示更新成功，再啟動遊戲\n● 啟動器帳號會帶入 AI CITY',
   downloadUrl: `https://github.com/${CFG.githubOwner}/${CFG.githubRepo}/releases`,
   preview: true,
 });
@@ -490,6 +870,7 @@ const configuredClientId = () => window.ahyooNative
   ? (CFG.googleDesktopClientId || CFG.googleClientId || '')
   : (CFG.googleWebClientId || '');
 const getClientId = () => localStorage.getItem(clientIdStorageKey) || configuredClientId();
+const googleAuthBackendUrl = () => String(CFG.googleAuthExchangeUrl || CFG.googleAuthBackendUrl || '').trim();
 
 function renderGoogle() {
   const g = currentUser ? loadUsers()[currentUser]?.google : null;
@@ -513,14 +894,14 @@ async function webDriveFetch(path, options = {}) {
   return res;
 }
 async function loadGoogleProfile(info) {
-  if (window.ahyooNative) return window.ahyooNative.googleProfileLoad({ clientId: getClientId(), sub: info.sub });
+  if (window.ahyooNative) return window.ahyooNative.googleProfileLoad({ clientId: getClientId(), sub: info.sub, backendUrl: googleAuthBackendUrl() });
   const q = encodeURIComponent("name='ahyoo-profile.json' and trashed=false");
   const list = await (await webDriveFetch(`https://www.googleapis.com/drive/v3/files?spaces=appDataFolder&q=${q}&fields=files(id)&pageSize=1`)).json();
   if (!list.files?.length) return null;
   return (await webDriveFetch(`https://www.googleapis.com/drive/v3/files/${list.files[0].id}?alt=media`)).json();
 }
 async function saveGoogleProfile(info, profile) {
-  if (window.ahyooNative) return window.ahyooNative.googleProfileSave({ clientId: getClientId(), sub: info.sub, profile });
+  if (window.ahyooNative) return window.ahyooNative.googleProfileSave({ clientId: getClientId(), sub: info.sub, profile, backendUrl: googleAuthBackendUrl() });
   const q = encodeURIComponent("name='ahyoo-profile.json' and trashed=false");
   const list = await (await webDriveFetch(`https://www.googleapis.com/drive/v3/files?spaces=appDataFolder&q=${q}&fields=files(id)&pageSize=1`)).json();
   const existing = list.files?.[0];
@@ -551,7 +932,9 @@ async function applyGoogleInfo(info) {
   saveUsers(users);
 
   let driveNote = '';
-  try {
+  if (!info.hasGoogleToken && window.ahyooNative) {
+    // 網站帳號登入不一定回傳 Google Drive token；此時名稱與頭像先存在本機。
+  } else try {
     const cloudProfile = await loadGoogleProfile(info);
     if (cloudProfile?.displayName || cloudProfile?.avatar) {
       const fresh = loadUsers();
@@ -573,55 +956,71 @@ async function applyGoogleInfo(info) {
     if (driveNote) toast('Google 登入成功' + driveNote);
   } else {
     renderGoogle();
+    await syncLauncherAccount();
     toast('Google 綁定成功：' + info.email + driveNote);
   }
 }
 
 async function bindGoogle() {
   const clientId = getClientId();
-  if (!clientId) { openGoogleModal(); return; }
+  if (!clientId) return toast('尚未設定應用程式 Client ID');
   try {
     if (window.ahyooNative) {
-      const clientSecret = $('clientSecretInput').value.trim() || $('clientSecretModalInput').value.trim();
-      const hasSecret = clientSecret || await window.ahyooNative.googleHasSecret();
-      if (!hasSecret) { openGoogleModal(); return; }
-      toast('已開啟瀏覽器，請完成 Google 登入…');
-      const info = await window.ahyooNative.googleBind({ clientId, clientSecret });
-      $('clientSecretInput').value = '';
-      $('clientSecretModalInput').value = '';
+      toast('已開啟網站登入頁，請選擇帳號…');
+      const info = await window.ahyooNative.googleBind({
+        clientId,
+        authPageUrl: CFG.googleAuthPageUrl,
+        exchangeUrl: CFG.googleAuthExchangeUrl,
+      });
       await applyGoogleInfo(info);
     } else {
-      const redirect = location.origin + location.pathname;
-      location.href = 'https://accounts.google.com/o/oauth2/v2/auth?' + new URLSearchParams({
+      const redirectUri = location.origin + location.pathname;
+      const params = new URLSearchParams({
         client_id: clientId,
-        redirect_uri: redirect,
-        response_type: 'token',
-        scope: 'openid email profile https://www.googleapis.com/auth/drive.appdata',
-        prompt: 'select_account consent',
-        state: 'ahyoo-google-bind',
+        redirect_uri: redirectUri,
+        response_type: 'code',
+        scope: 'openid email profile',
+        state: 'ahyoo-outh-account',
+        prompt: 'select_account',
+        app: 'ahyoo-game-launcher',
+        app_version: CFG.appVersion,
       });
+      const separator = CFG.googleAuthPageUrl.includes('?') ? '&' : '?';
+      location.href = CFG.googleAuthPageUrl + separator + params.toString();
     }
   } catch (e) {
-    toast('Google 登入失敗：' + (e.message || e));
-    if (/Client Secret/i.test(e.message || '')) openGoogleModal();
+    toast('登入失敗：' + (e.message || e));
   }
 }
 async function handleGoogleRedirect() {
-  const h = new URLSearchParams(location.hash.slice(1));
-  if (h.get('state') !== 'ahyoo-google-bind' || !h.get('access_token')) return;
+  const q = new URLSearchParams(location.search);
+  if (q.get('state') !== 'ahyoo-outh-account') return;
   history.replaceState(null, '', location.pathname);
-  sessionStorage.setItem('ahyoo_google_access_token', h.get('access_token'));
   try {
-    const info = await (await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
-      headers: { Authorization: 'Bearer ' + h.get('access_token') },
-    })).json();
-    if (info.email) await applyGoogleInfo({ sub: info.sub, email: info.email, name: info.name, picture: info.picture });
-  } catch (_) { toast('Google 登入失敗，請再試一次'); }
-}
-function openGoogleModal() {
-  $('clientIdModalInput').value = getClientId();
-  $('clientSecretModalInput').value = '';
-  $('googleModal').hidden = false;
+    let data;
+    if (q.get('code')) {
+      const res = await fetch(CFG.googleAuthExchangeUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ grantType: 'authorization_code', code: q.get('code'), clientId: getClientId(), redirectUri: location.origin + location.pathname }),
+      });
+      data = await res.json();
+      if (!res.ok) throw new Error(data.error || '網站登入交換失敗');
+    } else {
+      data = { profile: { sub: q.get('sub') || q.get('id'), email: q.get('email'), name: q.get('name'), picture: q.get('picture') || q.get('avatar') } };
+    }
+    const profile = data.profile || data.user || data;
+    await applyGoogleInfo({
+      sub: String(profile.sub || profile.id || profile.userId || ''),
+      email: profile.email || '',
+      name: profile.name || profile.displayName || '',
+      picture: profile.picture || profile.avatar || '',
+      source: data.source || 'website',
+      hasGoogleToken: !!(data.access_token || data.token?.access_token),
+    });
+  } catch (e) {
+    toast('登入失敗：' + (e.message || e));
+  }
 }
 $('googleBindBtn').onclick = bindGoogle;
 $('googleLoginBtn').onclick = bindGoogle;
@@ -633,27 +1032,8 @@ $('googleUnbind').onclick = async () => {
   if (window.ahyooNative && sub) await window.ahyooNative.googleClear({ sub });
   sessionStorage.removeItem('ahyoo_google_access_token');
   renderGoogle();
-  toast('已解除 Google 綁定，個人資料改存本地');
-};
-$('saveGoogleCredentials').onclick = async () => {
-  const clientId = $('clientIdInput').value.trim();
-  const clientSecret = $('clientSecretInput').value.trim();
-  if (clientId) localStorage.setItem(clientIdStorageKey, clientId);
-  if (window.ahyooNative && clientSecret) await window.ahyooNative.googleSaveCredentials({ clientSecret });
-  $('clientSecretInput').value = '';
-  toast(clientSecret ? 'Google 設定已加密存在這台電腦' : 'Client ID 已儲存；Client Secret 還沒填');
-};
-$('googleModalClose').onclick = () => $('googleModal').hidden = true;
-$('googleModalSave').onclick = async () => {
-  const clientId = $('clientIdModalInput').value.trim();
-  const clientSecret = $('clientSecretModalInput').value.trim();
-  if (!clientId) return toast('請先貼上 Client ID');
-  if (window.ahyooNative && !clientSecret && !(await window.ahyooNative.googleHasSecret())) return toast('請貼上 Client Secret');
-  localStorage.setItem(clientIdStorageKey, clientId);
-  $('clientIdInput').value = clientId;
-  $('clientSecretInput').value = clientSecret;
-  $('googleModal').hidden = true;
-  bindGoogle();
+  await syncLauncherAccount();
+  toast('已解除網站 / Google 帳號綁定，個人資料改存本地');
 };
 
 /* ---------- 啟動 ---------- */

@@ -39,7 +39,7 @@
         <button id="authSubmit" class="btn-primary" type="submit">登入</button>
       </form>
       <button id="googleLoginBtn" class="btn-google" type="button"><span class="g">G</span> 使用 Google 帳號登入 / 綁定</button>
-      <p class="note">本地帳號資料只存在這台裝置；Google 帳號的名稱與頭像會存到你自己的 Google Drive 應用程式資料夾。密碼只以雜湊方式儲存在本機，不存明文。</p>
+      <p class="note">本地帳號資料只存在這台裝置；Google 登入會開啟 Ah yoo~ Game 網站，可使用目前已登入的網站帳號或改用其他 Google 帳號。密碼只以雜湊方式儲存在本機，不存明文。</p>
     </div>
   </section>
 </main>
@@ -50,7 +50,7 @@
     <aside class="sidebar">
       <div class="brand-block">
         <div class="brand-mark">A</div>
-        <div><strong>Ah yoo~ Game</strong><small id="verBadge">v1.2.0</small></div>
+        <div><strong>Ah yoo~ Game</strong><small id="verBadge">v1.4.0</small></div>
       </div>
       <nav class="side-nav" aria-label="主選單">
         <button id="homeNav" class="nav-item active" type="button"><span>⌂</span>主頁</button>
@@ -98,10 +98,10 @@
           <article id="aiCityCard" class="game-row featured" role="button" tabindex="0" aria-label="查看 AI CITY — 智慧城市詳情">
             <div class="game-cover"><img src="assets/ai-city-cover.jpg" alt="AI CITY — 智慧城市封面"></div>
             <div class="game-info">
-              <span class="status-pill">第一款遊戲 · 開發中</span>
+              <span id="aiCityStatusPill" class="status-pill">第一款遊戲 · 正在抓取 Release</span>
               <h4>AI CITY — 智慧城市</h4>
               <p>從藍天之上俯瞰高樓林立的智慧城市。點擊這張卡片，可以查看女生與男生一起眺望城市的詳情畫面。</p>
-              <div class="game-meta-line"><span>狀態：製作中</span><span>平台：Windows</span></div>
+              <div class="game-meta-line"><span id="aiCityCardState">狀態：正在確認</span><span id="aiCityCardVersion">版本：—</span><span>平台：Windows</span></div>
               <button id="aiCityDetailBtn" class="btn-primary inline" type="button">查看詳情</button>
             </div>
           </article>
@@ -164,21 +164,16 @@
             <img id="googleAvatar" alt=""><div><strong id="googleName"></strong><small id="googleEmail"></small></div>
             <button id="googleUnbind" class="btn-ghost danger" type="button">解除綁定</button>
           </div>
-          <p id="googleHint">綁定後，名稱與頭像會存到你自己的 Google Drive 應用程式資料夾；啟動器不會讀取你的其他 Drive 檔案。</p>
-          <label for="clientIdInput">Google OAuth Client ID</label>
-          <input id="clientIdInput" placeholder="xxxx.apps.googleusercontent.com" autocomplete="off">
-          <label for="clientSecretInput">Google OAuth Client Secret</label>
-          <input id="clientSecretInput" type="password" placeholder="只會加密存在這台電腦，不要貼到聊天或 GitHub" autocomplete="off">
+          <p id="googleHint">點下去會開啟 Ah yoo~ Game 網站的 outh-account 頁面：可以使用目前已在網頁上登入的帳號，或改用其他 Google 帳號；完成後網站會自動回到啟動器。</p>
           <div class="row">
-            <button id="saveGoogleCredentials" class="btn-ghost" type="button">儲存 Google 設定</button>
-            <button id="googleBindBtn" class="btn-google compact" type="button"><span class="g">G</span> 綁定 Google 帳號</button>
+            <button id="googleBindBtn" class="btn-google compact" type="button"><span class="g">G</span> 使用網站 / Google 帳號登入</button>
           </div>
-          <p class="small-note">第一次使用前，請在 Google Cloud 的「API 和服務 → 程式庫」啟用 Google Drive API。Client Secret 只存在這台電腦，不會上傳 GitHub。</p>
+          <p class="small-note">玩家不需要 Client Secret，也不需要自己申請 Google Cloud。</p>
         </div>
 
         <div class="setting-card">
           <h4>版本更新</h4>
-          <p>目前版本 <strong id="currentVersion">1.2.0</strong>。GitHub 有新版本時，啟動器會自動跳出更新視窗。</p>
+          <p>目前版本 <strong id="currentVersion">1.4.0</strong>。GitHub 有新版本時，啟動器會自動跳出更新視窗。</p>
           <div class="row">
             <button id="checkUpdateBtn2" class="btn-primary inline" type="button">檢查更新</button>
             <button id="previewUpdateBtn" class="btn-ghost" type="button">預覽更新彈窗</button>
@@ -197,10 +192,15 @@
   <div class="modal-card game-detail-card">
     <div class="game-detail-image"><img src="assets/ai-city-detail.jpg" alt="女生與男生坐在一起眺望 AI CITY"></div>
     <div class="game-detail-info">
-      <span class="status-pill">第一款遊戲 · 開發中</span>
+      <span id="aiCityDetailPill" class="status-pill">第一款遊戲 · 正在抓取 Release</span>
       <h3>AI CITY — 智慧城市</h3>
       <p class="game-intro-placeholder">遊戲介紹先放在這裡，等你測試完版面後，再一起決定正式介紹怎麼寫。</p>
-      <div class="game-meta-line"><span>狀態：製作中</span><span>平台：Windows</span></div>
+      <div class="game-meta-line"><span id="aiCityDetailState">狀態：正在確認</span><span id="aiCityDetailVersion">版本：—</span><span>平台：Windows</span></div>
+      <section id="aiCityReleaseBox" class="release-box" aria-live="polite">
+        <div class="release-box-head"><strong id="aiCityReleaseTitle">正在抓取 Ah yoo~ Game - AI CITY…</strong><span id="aiCityReleaseVersion"></span></div>
+        <p id="aiCityReleaseNotes" class="release-notes">正在連線 GitHub Release。</p>
+        <small id="aiCityReleaseAsset"></small>
+      </section>
       <div class="modal-btns">
         <button id="gameDetailClose" class="btn-ghost" type="button">關閉</button>
         <button class="btn-game-action" type="button" data-game-action="ai-city">下載遊戲</button>
@@ -262,8 +262,8 @@
 <div id="updateModal" class="modal" hidden>
   <div class="modal-card update-card">
     <span class="eyebrow dark">NEW VERSION</span>
-    <h3 id="updTitle">Ah yoo~ Game Launcher v1.2</h3>
-    <p class="update-ver"><span id="updFrom">v1.1.0</span> → <strong id="updTo">v1.2</strong></p>
+    <h3 id="updTitle">Ah yoo~ Game Launcher v1.3</h3>
+    <p class="update-ver"><span id="updFrom">v1.2.0</span> → <strong id="updTo">v1.3</strong></p>
     <p id="updNotes" class="update-notes"></p>
     <div class="modal-btns center">
       <button id="updLater" class="btn-ghost" type="button">以後再說</button>
@@ -272,19 +272,17 @@
   </div>
 </div>
 
-<!-- ===== Google 設定彈窗 ===== -->
-<div id="googleModal" class="modal" hidden>
-  <div class="modal-card">
-    <h3>設定 Google 登入</h3>
-    <p>Google 電腦版登入需要 Client ID 和 Client Secret。請從你自己的 Google Cloud 用戶端複製貼上；Secret 只會加密存在這台電腦，不會傳給 Muse，也不會上傳 GitHub。</p>
-    <label for="clientIdModalInput">Client ID</label>
-    <input id="clientIdModalInput" placeholder="xxxx.apps.googleusercontent.com" autocomplete="off">
-    <label for="clientSecretModalInput">Client Secret</label>
-    <input id="clientSecretModalInput" type="password" placeholder="貼上 Client Secret" autocomplete="off">
-    <p class="small-note">也請先在 Google Cloud 啟用 Google Drive API，這樣名稱與頭像才能存到你的 Google 帳號。</p>
-    <div class="modal-btns">
-      <button id="googleModalClose" class="btn-ghost" type="button">取消</button>
-      <button id="googleModalSave" class="btn-primary inline" type="button">儲存並登入</button>
+<!-- ===== 遊戲更新彈窗 ===== -->
+<div id="gameUpdateModal" class="modal" hidden>
+  <div class="modal-card update-card game-update-card">
+    <span class="eyebrow dark">GAME UPDATE</span>
+    <h3 id="gameUpdTitle">Ah yoo~ Game - AI CITY</h3>
+    <p class="update-ver"><span id="gameUpdFrom">v1.0.0</span> → <strong id="gameUpdTo">v1.0.0</strong></p>
+    <p class="game-update-alert">有新的資料需要更新</p>
+    <p id="gameUpdNotes" class="update-notes game-update-notes"></p>
+    <div class="modal-btns center">
+      <button id="gameUpdLater" class="btn-ghost" type="button">以後再說</button>
+      <button id="gameUpdNow" class="btn-game-action" type="button">更新遊戲</button>
     </div>
   </div>
 </div>

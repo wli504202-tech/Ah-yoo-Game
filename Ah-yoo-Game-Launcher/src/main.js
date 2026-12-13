@@ -6,6 +6,7 @@ const crypto = require('crypto');
 const { spawn } = require('child_process');
 
 let win;
+let launcherAccount = null;
 function createWindow() {
   win = new BrowserWindow({
     width: 1280, height: 800, minWidth: 1024, minHeight: 680,
@@ -28,8 +29,9 @@ ipcMain.handle('shell:open', (_e, url) => { if (/^https:\/\//.test(url)) shell.o
    所有下載都放在啟動器專案資料夾的 download/ 裡：
    - 啟動器更新：download/Ah-yoo-Game-Setup-x.x.x.exe
    - 遊戲：download/<game-id>/<遊戲安裝檔>
-   遊戲本體還在開發中時，介面與狀態邏輯先完成；之後只要 GitHub
-   出現對應遊戲檔，就能沿用這套下載、安裝與啟動流程。 */
+   AI CITY 從 GitHub Release「Ah yoo~ Game - AI CITY」抓 ZIP，
+   下載到 download/ai-city/ 後解壓到 installed/；有新 Release 時
+   用同一套流程更新，並在 game-state.json 記錄已安裝版本。 */
 function projectDir() {
   return app.isPackaged ? path.dirname(process.execPath) : path.join(__dirname, '..');
 }
@@ -42,6 +44,42 @@ function safeSegment(value, fallback = 'download') {
   const safe = String(value || fallback).replace(/[\\/:*?"<>|]/g, '_').trim();
   return safe && safe !== '.' && safe !== '..' ? safe : fallback;
 }
+function launcherSessionFile() {
+  return path.join(app.getPath('appData'), 'Ah yoo~', 'launcher-session.json');
+}
+function normalizeLauncherAccount(raw = {}) {
+  const id = String(raw.id || raw.sub || raw.username || '').trim().slice(0, 128);
+  const name = String(raw.name || raw.displayName || id || '玩家').trim().slice(0, 64);
+  if (!id) return null;
+  return {
+    id,
+    name,
+    avatar: String(raw.avatar || raw.picture || '').slice(0, 2_500_000),
+    email: String(raw.email || '').slice(0, 256),
+    provider: raw.provider === 'google' ? 'google' : 'local',
+    source: 'launcher',
+    expiresAt: Date.now() + 30 * 24 * 60 * 60 * 1000,
+  };
+}
+function writeLauncherSession() {
+  if (!launcherAccount) return;
+  const file = launcherSessionFile();
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, JSON.stringify(launcherAccount, null, 2), { mode: 0o600 });
+}
+function setLauncherAccount(raw) {
+  launcherAccount = normalizeLauncherAccount(raw);
+  if (launcherAccount) writeLauncherSession();
+  return launcherAccount;
+}
+function clearLauncherAccount() {
+  launcherAccount = null;
+  try { fs.unlinkSync(launcherSessionFile()); } catch (_) {}
+  return true;
+}
+ipcMain.handle('account:set', (_e, account = {}) => setLauncherAccount(account));
+ipcMain.handle('account:clear', () => clearLauncherAccount());
+
 function gameDir(gameId) {
   const dir = path.join(downloadDir(), safeSegment(gameId, 'game'));
   fs.mkdirSync(dir, { recursive: true });
@@ -57,60 +95,111 @@ function saveGameState(gameId, state) {
   fs.writeFileSync(gameStateFile(), JSON.stringify(states, null, 2));
   return states[gameId];
 }
-function findExecutable(dir, depth = 0) {
+function findExecutable(dir, depth = 0, preferredName = '') {
   if (!dir || depth > 4 || !fs.existsSync(dir)) return '';
   const entries = fs.readdirSync(dir, { withFileTypes: true });
+  if (preferredName) {
+    const exact = entries.find((e) => e.isFile() && e.name.toLowerCase() === preferredName.toLowerCase());
+    if (exact) return path.join(dir, exact.name);
+  }
   const exes = entries
     .filter((e) => e.isFile() && /\.exe$/i.test(e.name) && !/unins|setup|install/i.test(e.name))
     .map((e) => path.join(dir, e.name))
     .sort((a, b) => fs.statSync(b).size - fs.statSync(a).size);
-  if (exes.length) return exes[0];
+  if (exes.length && !preferredName) return exes[0];
   for (const entry of entries.filter((e) => e.isDirectory())) {
-    const found = findExecutable(path.join(dir, entry.name), depth + 1);
+    const found = findExecutable(path.join(dir, entry.name), depth + 1, preferredName);
     if (found) return found;
   }
-  return '';
+  return exes[0] || '';
+}
+function versionFromFilename(filename = '') {
+  const match = String(filename).match(/(\d+\.\d+\.\d+)/);
+  return match ? match[1] : '';
 }
 function getGameState(gameId) {
   const id = safeSegment(gameId, 'game');
   const saved = loadGameStates()[id] || {};
   const dir = gameDir(id);
+  const preferredName = saved.executableName || (id === 'ai-city' ? 'AI CITY.exe' : '');
   let executablePath = saved.executablePath && fs.existsSync(saved.executablePath)
     ? saved.executablePath
-    : findExecutable(dir);
+    : findExecutable(dir, 0, preferredName);
   const packagePath = saved.packagePath && fs.existsSync(saved.packagePath) ? saved.packagePath : '';
   if (!executablePath && packagePath && /\.exe$/i.test(packagePath) && saved.status === 'installed') {
     executablePath = packagePath;
   }
-  const status = executablePath || saved.status === 'installed'
+  const status = executablePath
     ? 'installed'
     : packagePath ? 'downloaded' : 'not-downloaded';
-  return { gameId: id, status, installed: status === 'installed', packagePath, executablePath, downloadDir: dir };
+  return {
+    gameId: id,
+    status,
+    installed: status === 'installed',
+    packagePath,
+    executablePath,
+    executableName: preferredName,
+    version: saved.version || versionFromFilename(packagePath),
+    releaseTag: saved.releaseTag || '',
+    releaseTitle: saved.releaseTitle || '',
+    downloadDir: dir,
+  };
 }
 function sendDownloadProgress(payload) {
   win?.webContents.send('download:progress', payload);
 }
 function runAndWait(file, args = []) {
   return new Promise((resolve, reject) => {
-    const child = spawn(file, args, { cwd: path.dirname(file), stdio: 'ignore', windowsHide: false });
+    const child = spawn(file, args, { cwd: path.dirname(file), stdio: 'ignore', windowsHide: true });
     child.once('error', reject);
-    child.once('exit', (code) => resolve(code ?? 0));
+    child.once('exit', (code) => {
+      if (code) reject(new Error(`${path.basename(file)} 執行失敗（結束代碼 ${code}）`));
+      else resolve(code ?? 0);
+    });
   });
 }
-async function installDownloadedFile(file, gameId) {
+async function installDownloadedFile(file, gameId, executableName = '') {
   const ext = path.extname(file).toLowerCase();
   if (ext === '.zip') {
-    const target = path.join(gameDir(gameId), 'installed');
-    fs.mkdirSync(target, { recursive: true });
-    if (process.platform === 'win32') {
-      const ps = `Expand-Archive -LiteralPath '${file.replace(/'/g, "''")}' -DestinationPath '${target.replace(/'/g, "''")}' -Force`;
+    if (process.platform !== 'win32') throw new Error('ZIP 遊戲安裝目前只支援 Windows');
+    const dir = gameDir(gameId);
+    const target = path.join(dir, 'installed');
+    const staging = path.join(dir, '.installed-staging');
+    const backup = path.join(dir, '.installed-backup');
+    fs.rmSync(staging, { recursive: true, force: true });
+    fs.rmSync(backup, { recursive: true, force: true });
+    fs.mkdirSync(staging, { recursive: true });
+    try {
+      const ps = `Expand-Archive -LiteralPath '${file.replace(/'/g, "''")}' -DestinationPath '${staging.replace(/'/g, "''")}' -Force`;
       await runAndWait('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', ps]);
+      const stagedExecutable = findExecutable(staging, 0, executableName);
+      if (!stagedExecutable) throw new Error('安裝檔裡找不到遊戲主程式' + (executableName ? `「${executableName}」` : ''));
+
+      // 先完整解壓到暫存區，確認主程式存在後才換掉舊版；更新失敗時舊版還能玩。
+      if (fs.existsSync(target)) fs.renameSync(target, backup);
+      try {
+        fs.renameSync(staging, target);
+      } catch (err) {
+        if (!fs.existsSync(target) && fs.existsSync(backup)) fs.renameSync(backup, target);
+        throw err;
+      }
+      fs.rmSync(backup, { recursive: true, force: true });
+      return findExecutable(target, 0, executableName);
+    } catch (err) {
+      fs.rmSync(staging, { recursive: true, force: true });
+      if (!fs.existsSync(target) && fs.existsSync(backup)) {
+        try { fs.renameSync(backup, target); } catch (_) {}
+      }
+      if (/EPERM|EBUSY|EACCES/i.test(String(err.code || err.message))) {
+        throw new Error('遊戲檔案正在使用中，請先關閉遊戲再更新');
+      }
+      throw err;
     }
-    return findExecutable(target);
   }
   if (ext === '.exe' || ext === '.msi') {
-    await runAndWait(file);
-    return findExecutable(gameDir(gameId));
+    const args = ext === '.exe' && /setup/i.test(path.basename(file)) ? ['/S'] : [];
+    await runAndWait(file, args);
+    return findExecutable(gameDir(gameId), 0, executableName);
   }
   const error = await shell.openPath(file);
   if (error) throw new Error(error);
@@ -118,33 +207,62 @@ async function installDownloadedFile(file, gameId) {
 }
 
 ipcMain.handle('game:state', (_e, { gameId } = {}) => getGameState(gameId));
-ipcMain.handle('game:launch', async (_e, { gameId } = {}) => {
+ipcMain.handle('game:launch', async (_e, { gameId, account } = {}) => {
+  if (account) setLauncherAccount(account);
+  else if (launcherAccount) writeLauncherSession();
   const state = getGameState(gameId);
-  const target = state.executablePath || state.packagePath;
+  const target = state.executablePath;
   if (!target || !fs.existsSync(target)) throw new Error('還找不到已安裝的遊戲檔案，請先下載遊戲');
-  const child = spawn(target, [], { cwd: path.dirname(target), detached: true, stdio: 'ignore', windowsHide: false });
+  const args = [];
+  const env = { ...process.env };
+  if (launcherAccount) {
+    const encoded = Buffer.from(JSON.stringify(launcherAccount), 'utf8').toString('base64url');
+    args.push(`--ahyoo-account=${encoded}`);
+    env.AHYOO_ACCOUNT_JSON = JSON.stringify(launcherAccount);
+  }
+  const child = spawn(target, args, {
+    cwd: path.dirname(target),
+    detached: true,
+    stdio: 'ignore',
+    windowsHide: false,
+    env,
+  });
   child.unref();
-  return { launched: true, path: target };
+  return { launched: true, path: target, accountId: launcherAccount?.id || '' };
 });
 
 ipcMain.handle('download:start', async (_e, options = {}) => {
-  const { url, filename, kind = 'game', gameId = 'game', autoInstall = true } = options;
+  const {
+    url,
+    filename,
+    kind = 'game',
+    gameId = 'game',
+    autoInstall = true,
+    operation = kind === 'game' ? 'install' : 'update',
+    version = '',
+    releaseTag = '',
+    releaseTitle = '',
+    executableName = '',
+    expectedSha256 = '',
+  } = options;
   if (!/^https:\/\//.test(url || '')) throw new Error('只允許 https 下載');
   const safe = safeSegment(filename, kind === 'update' ? 'Ah-yoo-Game-Setup.exe' : 'download');
   const destDir = kind === 'game' ? gameDir(gameId) : downloadDir();
   const dest = path.join(destDir, safe);
   const part = dest + '.part';
-  const baseProgress = { kind, gameId, filename: safe, phase: 'downloading' };
+  const baseProgress = { kind, gameId, filename: safe, phase: 'downloading', operation, version };
   sendDownloadProgress({ ...baseProgress, done: 0, total: 0, percent: 0 });
 
   const res = await fetch(url, { redirect: 'follow' });
   if (!res.ok || !res.body) throw new Error('下載失敗 HTTP ' + res.status);
   const total = Number(res.headers.get('content-length') || 0);
   let done = 0;
+  const hash = expectedSha256 ? crypto.createHash('sha256') : null;
   const out = fs.createWriteStream(part);
   try {
     for await (const chunk of res.body) {
       done += chunk.length;
+      if (hash) hash.update(chunk);
       if (!out.write(chunk)) await new Promise((resolve) => out.once('drain', resolve));
       sendDownloadProgress({
         ...baseProgress,
@@ -154,6 +272,9 @@ ipcMain.handle('download:start', async (_e, options = {}) => {
       });
     }
     await new Promise((resolve, reject) => out.end((err) => err ? reject(err) : resolve()));
+    if (hash && hash.digest('hex').toLowerCase() !== String(expectedSha256).toLowerCase()) {
+      throw new Error('下載檔案驗證失敗，請重新下載');
+    }
     fs.renameSync(part, dest);
   } catch (err) {
     out.destroy();
@@ -174,13 +295,42 @@ ipcMain.handle('download:start', async (_e, options = {}) => {
   }
 
   if (kind === 'game') {
-    saveGameState(gameId, { status: 'downloaded', packagePath: dest, executablePath: '' });
-    let executablePath = '';
-    if (autoInstall) executablePath = await installDownloadedFile(dest, gameId);
+    const previous = getGameState(gameId);
+    saveGameState(gameId, {
+      status: previous.installed ? 'installed' : 'downloaded',
+      pendingPackagePath: dest,
+      pendingVersion: version || versionFromFilename(safe),
+    });
+    let executablePath = previous.executablePath || '';
+    try {
+      if (autoInstall) {
+        executablePath = await installDownloadedFile(dest, gameId, executableName);
+        if (!executablePath || !fs.existsSync(executablePath)) {
+          throw new Error('安裝完成但找不到遊戲主程式' + (executableName ? `「${executableName}」` : ''));
+        }
+      }
+    } catch (err) {
+      // 更新失敗時保留舊版狀態與主程式，不把版本號提前改成新版。
+      saveGameState(gameId, {
+        status: previous.installed ? 'installed' : 'downloaded',
+        packagePath: previous.packagePath || dest,
+        executablePath: previous.executablePath || '',
+        version: previous.version || '',
+        pendingPackagePath: dest,
+        pendingVersion: version || versionFromFilename(safe),
+      });
+      throw err;
+    }
     const state = saveGameState(gameId, {
-      status: autoInstall ? 'installed' : 'downloaded',
+      status: autoInstall ? 'installed' : (previous.installed ? 'installed' : 'downloaded'),
       packagePath: dest,
       executablePath,
+      executableName: executableName || previous.executableName || '',
+      version: autoInstall ? (version || versionFromFilename(safe)) : (previous.version || ''),
+      releaseTag,
+      releaseTitle,
+      pendingPackagePath: '',
+      pendingVersion: '',
       installedAt: autoInstall ? Date.now() : undefined,
     });
     sendDownloadProgress({ ...baseProgress, done, total: total || done, percent: 100, phase: autoInstall ? 'installed' : 'downloaded' });
@@ -190,9 +340,10 @@ ipcMain.handle('download:start', async (_e, options = {}) => {
   return { path: dest, status: 'downloaded', downloadDir: downloadDir() };
 });
 
-/* ---------- Google 安全儲存 ----------
-   Client Secret 與 Google token 只加密存在這台電腦的 userData，
-   不寫入原始碼、GitHub 或安裝包。 */
+/* ---------- Google / 網站帳號安全儲存 ----------
+   v1.3.0 起玩家不需要 Client Secret。啟動器開啟網站 outh-account，
+   網站完成帳號選擇後回傳一次性 code；若回傳 Google token，
+   只加密存在這台電腦的 userData，不寫入原始碼、GitHub 或安裝包。 */
 const secureFile = () => path.join(app.getPath('userData'), 'google-secure.bin');
 function loadSecure() {
   try {
@@ -229,7 +380,34 @@ ipcMain.handle('google:clear', (_e, { sub } = {}) => {
   return true;
 });
 
-async function googleTokenRequest(params) {
+function normalizeBackendUrl(value) {
+  const url = String(value || '').trim().replace(/\/$/, '');
+  if (!url) return '';
+  if (!/^https:\/\//.test(url) && !/^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?(\/|$)/.test(url)) {
+    throw new Error('Google 登入後端必須使用 https 網址');
+  }
+  return url;
+}
+async function googleTokenRequest(params, backendUrl = '') {
+  const backend = normalizeBackendUrl(backendUrl);
+  if (backend) {
+    const res = await fetch(backend, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        grantType: params.grant_type,
+        code: params.code || '',
+        codeVerifier: params.code_verifier || '',
+        redirectUri: params.redirect_uri || '',
+        refreshToken: params.refresh_token || '',
+      }),
+    });
+    const token = await res.json().catch(() => ({}));
+    if (!res.ok || !token.access_token) {
+      throw new Error(token.error_description || token.error || ('Google 登入後端錯誤 HTTP ' + res.status));
+    }
+    return token;
+  }
   const res = await fetch('https://oauth2.googleapis.com/token', {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
@@ -255,19 +433,19 @@ function storeGoogleTokens(sub, token) {
   saveSecure(data);
   return data.accounts[sub];
 }
-async function getGoogleAccessToken(clientId, sub) {
+async function getGoogleAccessToken(clientId, sub, backendUrl = '') {
   const data = loadSecure();
   const account = data.accounts[sub];
   if (!account) throw new Error('Google 登入已失效，請重新綁定');
   if (account.accessToken && account.expiresAt > Date.now()) return account.accessToken;
   if (!account.refreshToken) throw new Error('Google 登入已過期，請重新綁定');
-  if (!data.clientSecret) throw new Error('還沒設定 Google Client Secret');
+  if (!backendUrl && !data.clientSecret) throw new Error('還沒設定 Google 登入後端或 Client Secret');
   const token = await googleTokenRequest({
     client_id: clientId,
     client_secret: data.clientSecret,
     refresh_token: account.refreshToken,
     grant_type: 'refresh_token',
-  });
+  }, backendUrl);
   return storeGoogleTokens(sub, token).accessToken;
 }
 
@@ -292,17 +470,17 @@ async function findDriveProfile(accessToken) {
   const data = await (await driveFetch(accessToken, url)).json();
   return data.files?.[0] || null;
 }
-ipcMain.handle('google:profile-load', async (_e, { clientId, sub } = {}) => {
-  const accessToken = await getGoogleAccessToken(clientId, sub);
+ipcMain.handle('google:profile-load', async (_e, { clientId, sub, backendUrl } = {}) => {
+  const accessToken = await getGoogleAccessToken(clientId, sub, backendUrl);
   const file = await findDriveProfile(accessToken);
   if (!file) return null;
   const res = await driveFetch(accessToken, `https://www.googleapis.com/drive/v3/files/${file.id}?alt=media`);
   return await res.json();
 });
-ipcMain.handle('google:profile-save', async (_e, { clientId, sub, profile } = {}) => {
+ipcMain.handle('google:profile-save', async (_e, { clientId, sub, profile, backendUrl } = {}) => {
   const text = JSON.stringify(profile || {});
   if (text.length > 2_500_000) throw new Error('頭像檔案太大，請換一張較小的圖片');
-  const accessToken = await getGoogleAccessToken(clientId, sub);
+  const accessToken = await getGoogleAccessToken(clientId, sub, backendUrl);
   const existing = await findDriveProfile(accessToken);
   const boundary = 'ahyoo-' + crypto.randomBytes(12).toString('hex');
   const metadata = existing ? { name: DRIVE_PROFILE_NAME } : { name: DRIVE_PROFILE_NAME, parents: ['appDataFolder'] };
@@ -329,11 +507,51 @@ ipcMain.handle('google:profile-save', async (_e, { clientId, sub, profile } = {}
   return true;
 });
 
-// Google 登入：OAuth 2.0 + PKCE + loopback；電腦版用戶端仍需要 Client Secret
-ipcMain.handle('google:bind', async (_e, { clientId, clientSecret } = {}) => {
-  if (!clientId) throw new Error('尚未設定 Google Client ID');
-  const secret = rememberClientSecret(clientSecret);
-  if (!secret) throw new Error('還沒設定 Google Client Secret，請先貼上後再登入');
+// v1.3.0 Google / 網站帳號登入：
+// 啟動器開啟 https://ahyoo-gamer-v3.pages.dev/#/outh-account，
+// 網站讓玩家使用目前已登入的網站帳號，或改用其他 Google 帳號；
+// 完成後網站 redirect 回 127.0.0.1，啟動器再用一次性 code 換取帳號資料。
+function decodeProfileParam(value) {
+  if (!value) return null;
+  try {
+    const normalized = value.replace(/-/g, '+').replace(/_/g, '/');
+    return JSON.parse(Buffer.from(normalized, 'base64').toString('utf8'));
+  } catch (_) {
+    return null;
+  }
+}
+function normalizeAuthInfo(raw = {}) {
+  const profile = raw.profile || raw.user || raw;
+  const sub = String(profile.sub || profile.id || profile.userId || profile.uid || '');
+  const email = String(profile.email || '');
+  const name = String(profile.name || profile.displayName || email.split('@')[0] || '玩家');
+  const picture = String(profile.picture || profile.avatar || profile.avatarUrl || '');
+  if (!sub || (!email && !name)) throw new Error('網站沒有回傳完整帳號資料，請再試一次');
+  return { sub, email, name, picture, source: raw.source || profile.source || 'website' };
+}
+async function exchangeOuthAccountCode({ exchangeUrl, code, verifier, clientId, redirectUri }) {
+  const endpoint = normalizeBackendUrl(exchangeUrl);
+  if (!endpoint) throw new Error('尚未設定網站登入交換網址');
+  const res = await fetch(endpoint, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      grantType: 'authorization_code',
+      code,
+      codeVerifier: verifier,
+      clientId,
+      redirectUri,
+    }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error_description || data.error || ('網站登入交換失敗 HTTP ' + res.status));
+  return data;
+}
+
+ipcMain.handle('google:bind', async (_e, { clientId, authPageUrl, exchangeUrl } = {}) => {
+  if (!clientId) throw new Error('尚未設定應用程式 Client ID');
+  const pageUrl = String(authPageUrl || '').trim();
+  if (!/^https:\/\//.test(pageUrl)) throw new Error('網站登入頁必須使用 https 網址');
 
   const verifier = crypto.randomBytes(32).toString('base64url');
   const challenge = crypto.createHash('sha256').update(verifier).digest('base64url');
@@ -347,46 +565,62 @@ ipcMain.handle('google:bind', async (_e, { clientId, clientSecret } = {}) => {
       try {
         const u = new URL(req.url, 'http://127.0.0.1');
         if (u.pathname !== '/oauth2callback') { res.writeHead(404).end(); return; }
-        const code = u.searchParams.get('code');
+        if (u.searchParams.get('state') !== state) throw new Error('登入驗證失敗，請重新登入');
+        if (u.searchParams.get('error')) throw new Error(u.searchParams.get('error_description') || '登入已被取消');
+
         res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-        res.end('<body style="font-family:sans-serif;background:#0d1017;color:#fff;text-align:center;padding-top:15vh"><h2>Google 登入完成</h2><p>可以關閉這個分頁，回到 Ah yoo~ Game 了。</p></body>');
+        res.end('<body style="font-family:sans-serif;background:#0d1017;color:#fff;text-align:center;padding-top:15vh"><h2>登入完成</h2><p>可以關閉這個分頁，回到 Ah yoo~ Game 了。</p></body>');
         server.close();
-        if (!code || u.searchParams.get('state') !== state) return finish(reject, new Error('Google 授權被取消'));
-        const token = await googleTokenRequest({
-          code,
-          client_id: clientId,
-          client_secret: secret,
-          code_verifier: verifier,
-          grant_type: 'authorization_code',
-          redirect_uri: `http://127.0.0.1:${port}/oauth2callback`,
-        });
-        const infoRes = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
-          headers: { Authorization: 'Bearer ' + token.access_token },
-        });
-        const info = await infoRes.json();
-        if (!info.sub || !info.email) throw new Error('讀不到 Google 帳號資料，請再試一次');
-        storeGoogleTokens(info.sub, token);
-        finish(resolve, { sub: info.sub, email: info.email, name: info.name, picture: info.picture });
+
+        const redirectUri = `http://127.0.0.1:${port}/oauth2callback`;
+        let data = null;
+        const code = u.searchParams.get('code');
+        if (code) {
+          data = await exchangeOuthAccountCode({ exchangeUrl, code, verifier, clientId, redirectUri });
+        } else {
+          const profile = decodeProfileParam(u.searchParams.get('profile')) || {
+            sub: u.searchParams.get('sub') || u.searchParams.get('id') || '',
+            email: u.searchParams.get('email') || '',
+            name: u.searchParams.get('name') || '',
+            picture: u.searchParams.get('picture') || u.searchParams.get('avatar') || '',
+          };
+          data = { profile, source: u.searchParams.get('source') || 'website' };
+        }
+
+        const info = normalizeAuthInfo(data);
+        const token = data.token || data;
+        const hasGoogleToken = !!(token.access_token || token.accessToken);
+        if (hasGoogleToken) {
+          storeGoogleTokens(info.sub, {
+            access_token: token.access_token || token.accessToken,
+            refresh_token: token.refresh_token || token.refreshToken || '',
+            expires_in: token.expires_in || token.expiresIn || 3600,
+          });
+        }
+        finish(resolve, { ...info, hasGoogleToken });
       } catch (err) {
         server.close();
         finish(reject, err);
       }
     });
-    const timer = setTimeout(() => { server.close(); finish(reject, new Error('Google 登入逾時，請再試一次')); }, 180000);
+    const timer = setTimeout(() => { server.close(); finish(reject, new Error('登入逾時，請再試一次')); }, 300000);
     server.listen(0, '127.0.0.1', () => {
       port = server.address().port;
-      const auth = 'https://accounts.google.com/o/oauth2/v2/auth?' + new URLSearchParams({
+      const redirectUri = `http://127.0.0.1:${port}/oauth2callback`;
+      const params = new URLSearchParams({
         client_id: clientId,
-        redirect_uri: `http://127.0.0.1:${port}/oauth2callback`,
+        redirect_uri: redirectUri,
         response_type: 'code',
         scope: 'openid email profile https://www.googleapis.com/auth/drive.appdata',
         state,
         code_challenge: challenge,
         code_challenge_method: 'S256',
-        access_type: 'offline',
-        prompt: 'select_account consent',
+        prompt: 'select_account',
+        app: 'ahyoo-game-launcher',
+        app_version: app.getVersion(),
       });
-      shell.openExternal(auth);
+      const separator = pageUrl.includes('?') ? '&' : '?';
+      shell.openExternal(pageUrl + separator + params.toString());
     });
   });
 });
