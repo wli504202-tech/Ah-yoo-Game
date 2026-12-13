@@ -18,7 +18,10 @@ function createWindow() {
   win.once('ready-to-show', () => win.show());
   win.webContents.setWindowOpenHandler(({ url }) => { shell.openExternal(url); return { action: 'deny' }; });
 }
-app.whenReady().then(createWindow);
+app.whenReady().then(() => {
+  cleanupCompletedLauncherUpdate();
+  createWindow();
+});
 app.on('window-all-closed', () => app.quit());
 app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
 
@@ -26,12 +29,14 @@ ipcMain.handle('app:version', () => app.getVersion());
 ipcMain.handle('shell:open', (_e, url) => { if (/^https:\/\//.test(url)) shell.openExternal(url); });
 
 /* ---------- 下載、安裝與啟動 ----------
-   所有下載都放在啟動器專案資料夾的 download/ 裡：
-   - 啟動器更新：download/Ah-yoo-Game-Setup-x.x.x.exe
-   - 遊戲：download/<game-id>/<遊戲安裝檔>
-   AI CITY 從 GitHub Release「Ah yoo~ Game - AI CITY」抓 ZIP，
-   下載到 download/ai-city/ 後解壓到 installed/；有新 Release 時
-   用同一套流程更新，並在 game-state.json 記錄已安裝版本。 */
+   啟動器自己的更新安裝檔放在 Windows「下載」資料夾，避免安裝程式
+   位於啟動器安裝目錄的 download/ 裡而被舊程式或移除流程占用；
+   安裝成功後會自動刪除該安裝檔。
+   遊戲仍下載到啟動器專案資料夾的 download/<game-id>/：
+   - 有 ZIP 時優先下載 ZIP，解壓到 download/<game-id>/installed/
+   - 只有 EXE 安裝檔時，靜默安裝並強制指定到同一個 installed/
+   AI CITY 從 GitHub Release「Ah yoo~ Game - AI CITY」抓最新版，
+   並在 game-state.json 記錄已安裝版本。 */
 function projectDir() {
   return app.isPackaged ? path.dirname(process.execPath) : path.join(__dirname, '..');
 }
@@ -39,6 +44,62 @@ function downloadDir() {
   const dir = path.join(projectDir(), 'download');
   fs.mkdirSync(dir, { recursive: true });
   return dir;
+}
+function launcherUpdateDir() {
+  const dir = app.getPath('downloads');
+  fs.mkdirSync(dir, { recursive: true });
+  return dir;
+}
+function compareVersions(a, b) {
+  const pa = String(a || '').match(/\d+/g)?.map(Number) || [];
+  const pb = String(b || '').match(/\d+/g)?.map(Number) || [];
+  for (let i = 0; i < 3; i++) {
+    if ((pa[i] || 0) !== (pb[i] || 0)) return (pa[i] || 0) - (pb[i] || 0);
+  }
+  return 0;
+}
+function pendingLauncherUpdateFile() {
+  return path.join(app.getPath('userData'), 'pending-launcher-update.json');
+}
+function rememberPendingLauncherUpdate(installerPath, version) {
+  const file = pendingLauncherUpdateFile();
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, JSON.stringify({
+    installerPath,
+    version: version || versionFromFilename(path.basename(installerPath)),
+    createdAt: Date.now(),
+  }, null, 2));
+}
+function cleanupCompletedLauncherUpdate(attempt = 0) {
+  const marker = pendingLauncherUpdateFile();
+  let pending;
+  try {
+    pending = JSON.parse(fs.readFileSync(marker, 'utf8'));
+  } catch (_) {
+    return;
+  }
+
+  const installerPath = String(pending.installerPath || '');
+  const version = pending.version || versionFromFilename(path.basename(installerPath));
+  // 只有新版啟動器真的啟動後才清掉安裝檔；若使用者取消安裝，
+  // 舊版重新開啟時版本仍較低，不會誤刪還沒安裝的更新檔。
+  if (!version || compareVersions(version, app.getVersion()) > 0) return;
+  if (!/^Ah-yoo-Game-Setup-.*\.exe$/i.test(path.basename(installerPath))) {
+    try { fs.unlinkSync(marker); } catch (_) {}
+    return;
+  }
+
+  try {
+    fs.unlinkSync(installerPath);
+    fs.unlinkSync(marker);
+  } catch (err) {
+    if (err?.code === 'ENOENT') {
+      try { fs.unlinkSync(marker); } catch (_) {}
+    } else if (attempt < 24) {
+      // 安裝程式的完成頁可能還開著，檔案暫時被占用；稍後再清。
+      setTimeout(() => cleanupCompletedLauncherUpdate(attempt + 1), 5000);
+    }
+  }
 }
 function safeSegment(value, fallback = 'download') {
   const safe = String(value || fallback).replace(/[\\/:*?"<>|]/g, '_').trim();
@@ -148,9 +209,14 @@ function getGameState(gameId) {
 function sendDownloadProgress(payload) {
   win?.webContents.send('download:progress', payload);
 }
-function runAndWait(file, args = []) {
+function runAndWait(file, args = [], options = {}) {
   return new Promise((resolve, reject) => {
-    const child = spawn(file, args, { cwd: path.dirname(file), stdio: 'ignore', windowsHide: true });
+    const child = spawn(file, args, {
+      cwd: path.dirname(file),
+      stdio: 'ignore',
+      windowsHide: options.windowsHide ?? true,
+      windowsVerbatimArguments: !!options.windowsVerbatimArguments,
+    });
     child.once('error', reject);
     child.once('exit', (code) => {
       if (code) reject(new Error(`${path.basename(file)} 執行失敗（結束代碼 ${code}）`));
@@ -197,9 +263,60 @@ async function installDownloadedFile(file, gameId, executableName = '') {
     }
   }
   if (ext === '.exe' || ext === '.msi') {
-    const args = ext === '.exe' && /setup/i.test(path.basename(file)) ? ['/S'] : [];
-    await runAndWait(file, args);
-    return findExecutable(gameDir(gameId), 0, executableName);
+    const dir = gameDir(gameId);
+    const target = path.join(dir, 'installed');
+    const backup = path.join(dir, '.installed-backup');
+    const isInstaller = ext === '.msi' || /setup|install/i.test(path.basename(file));
+
+    // 不是安裝程式的 EXE 視為免安裝主程式，直接放進 installed/。
+    if (!isInstaller) {
+      fs.mkdirSync(target, { recursive: true });
+      const copied = path.join(target, executableName || path.basename(file));
+      fs.copyFileSync(file, copied);
+      return copied;
+    }
+
+    // EXE 安裝檔也要自動安裝到 download/<game-id>/installed/，
+    // 不能讓它沿用上次記住的路徑（例如 D:\AI CITY），否則啟動器
+    // 會在 download 裡找到舊主程式並誤以為已更新。先把舊 installed
+    // 移到備份區，安裝並驗證成功後才刪除；失敗就還原舊版。
+    fs.rmSync(backup, { recursive: true, force: true });
+    let movedOldInstall = false;
+    try {
+      if (fs.existsSync(target)) {
+        fs.renameSync(target, backup);
+        movedOldInstall = true;
+      }
+      fs.mkdirSync(target, { recursive: true });
+
+      if (ext === '.msi') {
+        await runAndWait('msiexec.exe', ['/i', file, '/quiet', '/norestart', `INSTALLDIR=${target}`], {
+          windowsHide: false,
+        });
+      } else {
+        // NSIS 的 /D 必須是最後一個參數，且路徑含空白時也不能加引號。
+        await runAndWait(file, ['/S', `/D=${target}`], {
+          windowsHide: false,
+          windowsVerbatimArguments: true,
+        });
+      }
+
+      const installedExecutable = findExecutable(target, 0, executableName);
+      if (!installedExecutable) {
+        throw new Error('安裝程式已結束，但沒有把遊戲主程式安裝到 download 資料夾');
+      }
+      fs.rmSync(backup, { recursive: true, force: true });
+      return installedExecutable;
+    } catch (err) {
+      try { fs.rmSync(target, { recursive: true, force: true }); } catch (_) {}
+      if (movedOldInstall && fs.existsSync(backup)) {
+        try { fs.renameSync(backup, target); } catch (_) {}
+      }
+      if (/EPERM|EBUSY|EACCES/i.test(String(err.code || err.message))) {
+        throw new Error('遊戲檔案正在使用中，請先關閉遊戲再更新');
+      }
+      throw err;
+    }
   }
   const error = await shell.openPath(file);
   if (error) throw new Error(error);
@@ -269,7 +386,7 @@ ipcMain.handle('download:start', async (_e, options = {}) => {
   } = options;
   if (!/^https:\/\//.test(url || '')) throw new Error('只允許 https 下載');
   const safe = safeSegment(filename, kind === 'update' ? 'Ah-yoo-Game-Setup.exe' : 'download');
-  const destDir = kind === 'game' ? gameDir(gameId) : downloadDir();
+  const destDir = kind === 'game' ? gameDir(gameId) : launcherUpdateDir();
   const dest = path.join(destDir, safe);
   const part = dest + '.part';
   const baseProgress = { kind, gameId, filename: safe, phase: 'downloading', operation, version };
@@ -308,12 +425,19 @@ ipcMain.handle('download:start', async (_e, options = {}) => {
 
   if (kind === 'update') {
     if (autoInstall) {
-      const child = spawn(dest, [], { cwd: path.dirname(dest), detached: true, stdio: 'ignore', windowsHide: false });
+      rememberPendingLauncherUpdate(dest, version);
+      const child = spawn(dest, ['--updated', '--ahyoo-auto-delete-installer'], {
+        cwd: path.dirname(dest),
+        detached: true,
+        stdio: 'ignore',
+        windowsHide: false,
+      });
       child.unref();
+      // 安裝檔在 Windows「下載」資料夾，不在啟動器目錄裡；
       // 先讓安裝程式啟動，再關閉目前啟動器，避免檔案被占用。
       setTimeout(() => app.quit(), 900);
     }
-    return { path: dest, status: autoInstall ? 'installing' : 'downloaded', downloadDir: downloadDir() };
+    return { path: dest, status: autoInstall ? 'installing' : 'downloaded', downloadDir: destDir };
   }
 
   if (kind === 'game') {
@@ -359,7 +483,7 @@ ipcMain.handle('download:start', async (_e, options = {}) => {
     return { path: dest, ...getGameState(gameId), savedStatus: state.status };
   }
 
-  return { path: dest, status: 'downloaded', downloadDir: downloadDir() };
+  return { path: dest, status: 'downloaded', downloadDir: destDir };
 });
 
 /* ---------- Google / 網站帳號安全儲存 ----------

@@ -63,5 +63,5 @@
     "start": "electron .",
     "postinstall": "node scripts/patch-nsis-linux.js"
   },
-  "version": "1.4.1"
+  "version": "1.4.2"
 }

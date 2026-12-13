@@ -17,10 +17,17 @@ Var AhyooRadioWeb
 Var AhyooRadioRemove
 Var AhyooRadioKeep
 Var AhyooDialog
+Var AhyooAutoDeleteInstaller
 
 !macro customInit
   StrCpy $AhyooInstallMode "exe"
   StrCpy $AhyooDownloadChoice "keep"
+  StrCpy $AhyooAutoDeleteInstaller "0"
+  ${GetParameters} $R0
+  ${GetOptions} $R0 "--ahyoo-auto-delete-installer" $R1
+  ${IfNot} ${Errors}
+    StrCpy $AhyooAutoDeleteInstaller "1"
+  ${EndIf}
 !macroend
 
 ; 安裝檢查時自動關閉舊啟動器，不再跳「有其他程式正在運行」要使用者手動處理。
@@ -190,6 +197,21 @@ FunctionEnd
     CreateShortCut "$newDesktopLink" "$INSTDIR\${APP_EXECUTABLE_FILENAME}" "" "$INSTDIR\${APP_EXECUTABLE_FILENAME}" 0 "" "" "Ah yoo~ Game Launcher"
     CreateShortCut "$newStartMenuLink" "$INSTDIR\${APP_EXECUTABLE_FILENAME}" "" "$INSTDIR\${APP_EXECUTABLE_FILENAME}" 0 "" "" "Ah yoo~ Game Launcher"
     StrCpy $launchLink "$newDesktopLink"
+  ${EndIf}
+
+  ; 只有啟動器自動更新時才刪除安裝檔；使用者手動下載安裝時保留檔案。
+  ; 安裝檔位於 Windows「下載」資料夾，安裝程式結束後由背景指令刪除。
+  ${If} $AhyooAutoDeleteInstaller == "1"
+    DetailPrint "安裝完成後將自動刪除 Windows「下載」資料夾裡的更新安裝檔…"
+    FileOpen $0 "$TEMP\ahyoo-delete-launcher-update.cmd" w
+    FileWrite $0 "@echo off$\r$\n"
+    FileWrite $0 "for /l %%i in (1,1,900) do ($\r$\n"
+    FileWrite $0 "del /f /q $\"$EXEPATH$\" >nul 2>&1$\r$\n"
+    FileWrite $0 "if not exist $\"$EXEPATH$\" exit$\r$\n"
+    FileWrite $0 "ping -n 3 127.0.0.1 >nul$\r$\n"
+    FileWrite $0 ")$\r$\n"
+    FileClose $0
+    Exec `"$SYSDIR\cmd.exe" /c start "" /min "$TEMP\ahyoo-delete-launcher-update.cmd"`
   ${EndIf}
 !macroend
 !endif ; BUILD_UNINSTALLER

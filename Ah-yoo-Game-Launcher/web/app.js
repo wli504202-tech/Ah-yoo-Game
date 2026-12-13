@@ -378,7 +378,10 @@ function renderAiCity() {
         : `GitHub Release：${release.title}`;
     $('aiCityReleaseVersion').textContent = 'v' + release.version;
     $('aiCityReleaseNotes').textContent = release.notes || '這個版本沒有填寫更新說明。';
-    $('aiCityReleaseAsset').textContent = `${release.filename}${release.size ? ' · ' + fmtSize(release.size) : ''} · 會下載到 download/ai-city/，下載後自動安裝`;
+    const installHint = /\.zip$/i.test(release.filename)
+      ? '會下載到 download/ai-city/，自動解壓到 installed/'
+      : '會下載到 download/ai-city/，自動安裝到 installed/';
+    $('aiCityReleaseAsset').textContent = `${release.filename}${release.size ? ' · ' + fmtSize(release.size) : ''} · ${installHint}`;
   }
   setGameButton('ai-city', state);
   if (update) maybePromptAiCityUpdate();
@@ -845,12 +848,16 @@ $('updNow').onclick = async () => {
       showUpdateProgress(percent, percent === 100 ? 'installing' : 'downloading');
       await new Promise((resolve) => setTimeout(resolve, 420));
     }
-    toast('這是更新動畫預覽；正式更新會下載到 download 資料夾並自動開啟安裝程式');
+    toast('這是更新動畫預覽；正式更新會下載到 Windows「下載」資料夾，安裝完成後自動刪除安裝檔');
     hideUpdateProgress(2200);
     return;
   }
   try {
-    await downloadFile(pendingUpdate.downloadUrl, pendingUpdate.filename || 'Ah-yoo-Game-Setup.exe', { kind: 'update', autoInstall: true });
+    await downloadFile(pendingUpdate.downloadUrl, pendingUpdate.filename || 'Ah-yoo-Game-Setup.exe', {
+      kind: 'update',
+      autoInstall: true,
+      version: pendingUpdate.version || '',
+    });
   } catch (e) {
     toast('更新下載失敗：' + (e.message || e));
   }
