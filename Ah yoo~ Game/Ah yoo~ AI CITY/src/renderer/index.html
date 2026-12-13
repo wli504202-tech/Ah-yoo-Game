@@ -14,7 +14,6 @@
   <div class="loading-bottom">
     <div class="loading-status"><span id="loadingText">啟動遊戲中...</span><span id="loadingPct">0%</span></div>
     <div class="loading-bar"><div id="loadingFill"></div></div>
-    <div class="loading-sub">AI CITY · 智慧城市 — 商業帝國載入中 · 請稍候...</div>
   </div>
   <div class="loading-spinner" aria-label="載入中"></div>
 </div>
@@ -58,7 +57,7 @@
       <div class="muted">前往其他城市 / 世界</div>
       <div id="worldList"></div>
     </div>
-    <div class="home-foot muted">AI CITY v<span id="homeVersion">1.0.1</span> · Ah yoo~ Game</div>
+    <div class="home-foot muted">AI CITY v<span id="homeVersion">1.1.0</span> · Ah yoo~ Game</div>
   </div>
 </div>
 
@@ -74,7 +73,7 @@
       <div class="speed-btns">
         <button data-speed="0" title="暫停">❚❚</button><button data-speed="1" class="active" title="正常速度">▶</button><button data-speed="3" title="快速">▶▶</button>
       </div>
-      <button id="accountChip" title="帳號"><img id="chipAvatar" alt=""><span><b id="chipName">玩家</b><small id="chipId">ID：—</small></span></button>
+      <button id="accountChip" title="帳號"><img id="chipAvatar" alt=""><span><b id="chipName">玩家</b><small id="chipId">本地帳號</small></span></button>
       <button id="menuBtn" class="btn small">選單</button>
     </div>
   </header>
@@ -91,15 +90,17 @@
   </aside>
 
   <div id="sideTabs">
-    <button data-panel="quests">任務</button>
-    <button data-panel="tech">科技</button>
-    <button data-panel="residents">居民</button>
-    <button data-panel="city">城市</button>
-    <button data-panel="achievements">成就</button>
-    <button data-panel="saves">存檔</button>
-    <button data-panel="settings">設定</button>
+    <button data-panel="advisor" title="AI 顧問">🤖 顧問</button>
+    <button data-panel="quests" title="任務">📋 任務</button>
+    <button data-panel="tech" title="科技樹">🔬 科技</button>
+    <button data-panel="residents" title="居民">👥 居民</button>
+    <button data-panel="city" title="城市資訊">🏙️ 城市</button>
+    <button data-panel="achievements" title="成就與圖鑑">🏆 成就</button>
+    <button data-panel="saves" title="存檔管理">💾 存檔</button>
+    <button data-panel="settings" title="設定">⚙️ 設定</button>
   </div>
 
+  <div id="guideBanner" hidden></div>
   <div id="infoPanel" hidden></div>
   <canvas id="minimap" width="168" height="168" title="小地圖（點擊移動視角）"></canvas>
   <div id="toast"></div>

@@ -16,6 +16,8 @@
 - **城市評價與成就**：星級評價、12 項成就、建築圖鑑、城市日誌。
 - **三個世界**：智慧城市、海港城市、太空城市，各自獨立存檔；前往其他城市／世界時會再次顯示商業帝國載入畫面。
 - **畫面**：2.5D 等角斜俯視、立體建築與陰影、窗戶燈光、日夜循環、雲層、天氣效果（暴雨／熱浪）、縮放與拖曳地圖、小地圖、手機觸控支援。
+- **AI 顧問**：右側「顧問」面板提供即時城市分析與問答（本機規則分析，免金鑰）；也可填第三方 OpenAI 相容 API（endpoint／model／key），設定依帳號保存在本機裝置，按下詢問時才送出城市摘要。
+- **新手引導與市長檔案**：前四步引導橫幅；任務面板有市長檔案，事件決策會留下居民評價標籤與日誌紀錄。
 - **存檔**：IndexedDB 優先（依帳號 ID 分開），自動存檔＋3 個手動槽，保存建築位置與等級、資金資源、居民、任務、科技、成就與設定；可匯出／匯入 JSON。Google 帳號另可嘗試雲端同步（見下方）。
 
 ## 帳號與登入
@@ -35,13 +37,13 @@ Google 帳號在存檔面板有「上傳雲端／下載雲端」按鈕，會呼�
 npm install
 npm start        # 以 Electron 啟動
 npm test         # 無頭模擬邏輯測試
-npm run dist     # 打包 Windows NSIS 安裝檔（dist/AI-CITY-Setup-1.0.1.exe）
+npm run dist     # 打包 Windows NSIS 安裝檔（dist/AI-CITY-Setup-1.1.0.exe）
 ```
 
 - 主程式：`AI CITY.exe`
-- 安裝檔：`AI-CITY-Setup-1.0.1.exe`（可選安裝路徑、桌面與開始功能表捷徑、支援靜默安裝 `/S`）
-- 免安裝版：`AI-CITY-Windows-1.0.1.zip`（解壓後直接執行 `AI CITY.exe`；啟動器下載到 `download/ai-city/` 解壓後尋找主程式）
-- GitHub Release 建議：Tag `v1.0.1_AI_CITY`、Title `AI CITY — 智慧城市 v1.0.1`
+- 安裝檔：`AI-CITY-Setup-1.1.0.exe`（可選安裝路徑、桌面與開始功能表捷徑、支援靜默安裝 `/S`）
+- 免安裝版：`AI-CITY-Windows-1.1.0.zip`（解壓後直接執行 `AI CITY.exe`；啟動器下載到 `download/ai-city/` 解壓後尋找主程式）
+- GitHub Release 建議：Tag `v1.1.0_AI_CITY`、Title `AI CITY — 智慧城市 v1.1.0`
 
 ## 目錄
 

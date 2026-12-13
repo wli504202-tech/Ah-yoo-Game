@@ -135,3 +135,48 @@ input{font:inherit}
 #modalBody{line-height:1.7;font-size:15px;color:#d7e5ff}
 #modalActions{display:flex;flex-direction:column;gap:10px;margin-top:20px}
 @media (max-width:900px){.brand span,#clockBox{display:none}.home-title{font-size:44px}#buildBar{max-width:calc(100vw - 24px);bottom:190px}.resources .res:nth-child(n+6){display:none}}
+
+/* ===== v1.1.0 視覺母題：深海軍藍 × 智慧青 × 商業金 ===== */
+:root{--cyan:#54d8ff;--gold2:#ffd27a}
+::-webkit-scrollbar{width:6px;height:6px}
+::-webkit-scrollbar-thumb{background:rgba(84,216,255,.35);border-radius:99px}
+::-webkit-scrollbar-track{background:transparent}
+#topBar{background:linear-gradient(180deg,rgba(6,12,30,.96),rgba(8,16,38,.82));border-bottom:1px solid rgba(84,216,255,.35);box-shadow:0 8px 30px rgba(0,0,0,.35)}
+.resources{align-items:stretch}
+.res.core{background:linear-gradient(180deg,rgba(24,42,84,.95),rgba(14,26,56,.95));border-color:rgba(255,210,122,.45);padding:6px 14px}
+.res.core b{font-size:17px;color:#ffe9b0}
+.res.mini{font-size:12px;padding:7px 9px;opacity:.92}
+.res .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--green);margin-right:6px;box-shadow:0 0 8px currentColor}
+.res.warn .dot{background:var(--red)}
+.res.mid .dot{background:var(--gold)}
+#sidePanel,#infoPanel{animation:slideIn .28s cubic-bezier(.2,.9,.25,1);border-color:rgba(84,216,255,.35);box-shadow:0 24px 60px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.08)}
+@keyframes slideIn{from{opacity:0;transform:translateX(24px)}to{opacity:1;transform:none}}
+#modal .modal-card{animation:popIn .25s cubic-bezier(.2,.9,.25,1);border-color:rgba(255,210,122,.4)}
+@keyframes popIn{from{opacity:0;transform:translateY(14px) scale(.98)}to{opacity:1;transform:none}}
+.card{background:linear-gradient(180deg,rgba(22,36,74,.9),rgba(14,24,52,.9));border-color:rgba(120,170,255,.22)}
+.build-item{min-width:104px;padding:11px 9px;background:linear-gradient(180deg,rgba(26,42,84,.95),rgba(16,28,60,.95))}
+.build-item .ico{font-size:28px;filter:drop-shadow(0 4px 8px rgba(0,0,0,.45))}
+.build-item.locked{opacity:.78}
+.build-item.locked small{color:#ffd27a}
+#buildBar{border-color:rgba(84,216,255,.35);box-shadow:0 18px 44px rgba(0,0,0,.45)}
+#guideBanner{position:absolute;left:50%;top:72px;transform:translateX(-50%);z-index:12;display:flex;gap:12px;align-items:center;background:linear-gradient(90deg,rgba(10,22,52,.94),rgba(18,36,78,.94));border:1px solid rgba(255,210,122,.55);border-radius:16px;padding:10px 14px;box-shadow:0 16px 40px rgba(0,0,0,.45);max-width:92vw;font-size:14px}
+#guideBanner b{color:#ffe9b0;white-space:nowrap}
+#guideBanner button{background:rgba(255,201,60,.16);border:1px solid rgba(255,210,122,.5);border-radius:10px;padding:6px 11px;white-space:nowrap}
+.advisor-chat{display:flex;flex-direction:column;gap:9px;margin-bottom:12px}
+.advisor-msg{background:rgba(10,20,46,.85);border:1px solid rgba(84,216,255,.25);border-radius:14px;padding:10px 12px;line-height:1.65;white-space:pre-wrap}
+.advisor-msg.me{border-color:rgba(255,210,122,.45);background:rgba(52,40,14,.55)}
+.advisor-form{display:flex;gap:8px}
+.advisor-form input,.field{flex:1;width:100%;padding:11px 12px;border-radius:12px;border:1px solid var(--line);background:rgba(8,14,34,.8);color:var(--text);outline:none}
+.advisor-form input:focus,.field:focus{border-color:var(--cyan)}
+.field{margin:6px 0 10px}
+.home-panel{background:linear-gradient(180deg,rgba(10,18,44,.92),rgba(8,14,34,.9));border-color:rgba(255,210,122,.35)}
+.loading-bottom{bottom:44px}
+
+.resources{flex-wrap:nowrap;overflow:hidden}
+.res{flex-shrink:0}
+@media (max-width:1650px){.res.mini{font-size:11px;padding:7px 7px}.res.core{padding:6px 10px}.res.core b{font-size:15px}}
+@media (max-width:1380px){.res.mini:nth-child(n+9){display:none}.brand span{display:none}}
+
+#sidePanel{right:108px}
+@media (max-width:760px){#sidePanel{right:12px}}
+.resources{justify-content:flex-start}

@@ -1,5 +1,5 @@
 'use strict';
-/* AI CITY — 智慧城市 v1.0.1
+/* AI CITY — 智慧城市 v1.1.0
    城市建設 / 經營模擬 / 資源管理 / 居民生活模擬。
    帳號：優先抓 Ah yoo~ Game 啟動器帶入的帳號（名稱、頭像、ID）；
    抓不到時顯示遊戲自己的登入 UI（本地帳號 / Google 綁定）。
@@ -35,10 +35,10 @@ const CATALOG = {
   hospital:  { name:'醫院', cat:'公共', ico:'🏥', cost:5200, upkeep:110, power:-16, water:-12, jobs:90, happy:8, color:'#ffffff', roof:'#d95f6a', h:66, unlock:{pop:500}, desc:'守護居民健康，熱浪與疾病事件時特別重要。' },
   police:    { name:'警察局', cat:'公共', ico:'🚓', cost:2600, upkeep:55, power:-5, water:-3, jobs:40, happy:5, color:'#a3b8e8', roof:'#3a4a8a', h:42, unlock:{pop:300}, desc:'維持治安，人口越多越需要。' },
   fire:      { name:'消防局', cat:'公共', ico:'🚒', cost:2600, upkeep:55, power:-5, water:-6, jobs:40, happy:5, color:'#f2a3a3', roof:'#b83a3a', h:42, unlock:{pop:300}, desc:'火災與災害時的第一線守護者。' },
-  solar:     { name:'太陽能電廠', cat:'能源', ico:'☀️', cost:3400, upkeep:40, power:90, color:'#7ab8f2', roof:'#2f6fc9', h:18, desc:'乾淨的電力來源，晴天效率最好。' },
-  wind:      { name:'風力發電機', cat:'能源', ico:'🌬️', cost:2800, upkeep:34, power:70, happy:1, color:'#e8f2ff', roof:'#9db4dd', h:86, unlock:{pop:200}, desc:'轉動的白色風車，城市天際線的一部分。' },
+  solar:     { name:'太陽能電廠', cat:'能源', ico:'☀️', cost:3400, upkeep:40, power:70, color:'#7ab8f2', roof:'#2f6fc9', h:18, desc:'乾淨的電力來源，晴天效率最好。' },
+  wind:      { name:'風力發電機', cat:'能源', ico:'🌬️', cost:2800, upkeep:34, power:50, happy:1, color:'#e8f2ff', roof:'#9db4dd', h:86, unlock:{pop:200}, desc:'轉動的白色風車，城市天際線的一部分。' },
   coal:      { name:'火力發電廠', cat:'能源', ico:'⚡', cost:4200, upkeep:80, power:220, water:-16, pollution:22, color:'#a89a8a', roof:'#5a4f42', h:64, desc:'發電量大，但污染嚴重，居民會抗議。' },
-  water:     { name:'供水站', cat:'能源', ico:'💧', cost:2400, upkeep:38, power:-8, water:160, color:'#8fd0f2', roof:'#2f7ea8', h:44, desc:'把乾淨的水送到每戶人家。' },
+  water:     { name:'供水站', cat:'能源', ico:'💧', cost:2400, upkeep:38, power:-8, water:95, color:'#8fd0f2', roof:'#2f7ea8', h:44, desc:'把乾淨的水送到每戶人家。' },
   station:   { name:'交通樞紐站', cat:'交通', ico:'🚉', cost:5600, upkeep:95, power:-14, water:-6, jobs:70, tax:700, happy:5, color:'#c5b8f2', roof:'#5a4a9e', h:56, unlock:{pop:700}, desc:'大幅改善交通，塞車問題迎刃而解。' },
   port:      { name:'港口', cat:'交通', ico:'⚓', cost:14000, upkeep:260, power:-30, water:-10, jobs:200, tax:3600, pollution:10, color:'#a3d0e8', roof:'#2f6a8a', h:60, unlock:{level:6}, desc:'港口區的核心，貨物與財富從這裡進出。' },
   airport:   { name:'機場航廈', cat:'交通', ico:'✈️', cost:22000, upkeep:420, power:-48, water:-18, jobs:260, tax:5200, pollution:16, happy:4, color:'#d9e6ff', roof:'#4a6fa5', h:58, unlock:{level:6}, desc:'連接世界的大門，觀光與商務一起起飛。' },
@@ -46,9 +46,9 @@ const CATALOG = {
 const CATS = ['住宅', '商業', '工業', '公共', '能源', '交通', '科技', '工具'];
 
 const TECHS = [
-  { id:'solar2', name:'高效太陽能', cost:3000, rp:20, desc:'太陽能與風力發電量 +40%' },
+  { id:'solar2', name:'智慧電網自動調度', cost:3000, rp:20, desc:'AI 自動調度電力：太陽能與風力發電量 +40%，夜間路燈與建築燈光更穩定' },
   { id:'water2', name:'智慧水網', cost:2600, rp:16, desc:'供水站產出 +50%，全城用水 -15%' },
-  { id:'traffic', name:'智慧交通', cost:4200, rp:30, desc:'交通壅塞影響減半' },
+  { id:'traffic', name:'AI 號誌系統', cost:4200, rp:30, desc:'AI 即時調整號誌與車流：交通壅塞影響減半，車流軌跡更順暢' },
   { id:'green', name:'綠色城市', cost:3800, rp:28, desc:'污染影響 -40%，公園幸福度 +50%' },
   { id:'tax', name:'數位稅務', cost:5000, rp:36, desc:'稅收 +25%' },
   { id:'edu', name:'智慧教育', cost:4600, rp:34, desc:'學校與實驗室研究點數 +80%' },
@@ -100,7 +100,7 @@ let S = null;           // 存檔狀態
 let stats = null;       // 每 tick 重算的統計
 let speed = 1, tickCount = 0, selectedTool = null, selectedCell = null;
 let cam = { x: 0, y: 0, zoom: 1 };
-let hover = null, agents = [], clouds = [], rainDrops = [];
+let hover = null, agents = [], clouds = [], rainDrops = [], particles = [];
 let weather = { kind:'晴天', until: 0 };
 let activePanel = null;
 
@@ -111,7 +111,7 @@ function newSave() {
   const cities = {};
   for (const w of WORLDS) cities[w.id] = emptyCity(w.theme);
   seedCity(cities.main, 'city'); seedCity(cities.port, 'port'); seedCity(cities.space, 'space');
-  return { version: 1, accountId: account.id, currentWorld: 'main', cities, settings: { music: false, effects: true, autosave: true }, updatedAt: Date.now() };
+  return { version: 1, accountId: account.id, currentWorld: 'main', cities, settings: { music: false, effects: true, autosave: true, sound: true, guideDone: false }, updatedAt: Date.now() };
 }
 function seedCity(c, theme) {
   const put = (x, y, type, level = 1) => { if (c.grid[y] && c.grid[y][x] === null) c.grid[y][x] = { type, level }; };
@@ -119,8 +119,10 @@ function seedCity(c, theme) {
   for (let i = 6; i <= 19; i++) { put(i, mid, 'road'); put(mid, i, 'road'); }
   put(10, 11, 'house'); put(11, 11, 'house'); put(15, 11, 'house'); put(16, 11, 'house');
   put(10, 15, 'house'); put(15, 15, 'shop'); put(16, 15, 'shop');
-  put(11, 15, 'park'); put(15, 10, 'park');
+  put(11, 15, 'park'); put(15, 10, 'park'); put(16, 16, 'park');
   put(9, 10, 'solar'); put(17, 10, 'water');
+  put(9, 11, 'house'); put(14, 11, 'shop'); put(11, 16, 'school');
+  put(14, 14, 'plaza'); put(9, 16, 'factory'); put(17, 15, 'house');
   if (theme === 'port') { put(17, 16, 'warehouse'); put(9, 16, 'factory'); }
   if (theme === 'space') { put(17, 16, 'techlab'); c.money = 90000; }
   c.pop = 60;
@@ -190,8 +192,10 @@ function applyAccountUI() {
   for (const id of ['homeAvatar', 'chipAvatar']) { const img = $(id); img.src = avatar; img.onerror = () => { img.src = DEFAULT_AVATAR; }; }
   $('homeName').textContent = account.name;
   $('chipName').textContent = account.name;
-  $('homeId').textContent = 'ID：' + account.id;
-  $('chipId').textContent = 'ID：' + account.id;
+  $('homeId').textContent = (account.provider === 'google' ? 'Google 帳號' : '本地帳號') + ' · 市長檔案';
+  $('homeId').title = 'ID：' + account.id;
+  $('chipId').textContent = account.provider === 'google' ? 'Google 帳號' : '本地帳號';
+  $('accountChip').title = account.name + '（ID：' + account.id + '）';
   $('homeProvider').textContent = account.provider === 'google' ? 'Google 帳號' : '本地帳號';
 }
 async function getLauncherAccount() {
@@ -354,9 +358,10 @@ function computeStats() {
   }
   st.powerOk = st.powerProd >= st.powerUse;
   st.waterOk = st.waterProd >= st.waterUse;
-  st.employed = Math.min(c.pop * 0.55, st.jobs);
-  st.unemployment = c.pop > 20 ? clamp(1 - st.jobs / Math.max(1, c.pop * 0.55), 0, 1) : 0;
-  st.traffic = clamp((c.pop / Math.max(30, st.roads * 55 + (st.counts.station || 0) * 1400)) * (has('traffic') ? 0.55 : 1), 0, 1);
+  st.workforce = c.pop * 0.55;
+  st.employed = Math.min(st.workforce, st.jobs);
+  st.unemployment = st.workforce > 10 ? clamp((st.workforce - st.employed) / st.workforce, 0, 1) : 0;
+  st.traffic = clamp((c.pop / Math.max(30, st.roads * 55 + (st.counts.station || 0) * 1400)) * (has('traffic') ? 0.55 : 1) * (weather.kind === '暴雨' ? 1.45 : 1), 0, 1);
   st.pollutionLevel = clamp(st.pollution * (has('green') ? 0.6 : 1) / Math.max(1, st.buildings) * 2.2, 0, 100);
   const serviceScore = clamp(
     (st.service.park * 7 + st.service.school * 9 + st.service.hospital * 11 + st.service.police * 7 + st.service.fire * 7 + st.service.shop * 5) /
@@ -367,6 +372,9 @@ function computeStats() {
     - Math.max(0, c.taxRate - 12) * 1.4 + (has('ai') ? 8 : 0);
   if (weather.kind === '熱浪') happy -= st.service.hospital ? 2 : 7;
   if (weather.kind === '商業繁榮') happy += 5;
+  if (weather.kind === '暴雨') happy -= 6;
+  if (weather.kind === '抗議') happy -= 7;
+  if (weather.kind === '限電') happy -= 9;
   st.happy = clamp(happy, 5, 98);
   st.monthlyTax = (c.pop * 2.1 * (c.taxRate / 10) + st.taxBase) * (has('tax') ? 1.25 : 1) * (has('ai') ? 1.15 : 1) * (weather.kind === '商業繁榮' ? 1.3 : 1);
   st.monthlyNet = st.monthlyTax - st.upkeep;
@@ -415,7 +423,7 @@ function unlockAchievement(id) {
   if (c.achievements.includes(id)) return;
   c.achievements.push(id);
   const a = ACHIEVEMENTS.find(([k]) => k === id);
-  if (a) toast(`成就解鎖：${a[1]}`);
+  if (a) { toast(`成就解鎖：${a[1]}`); sfx('win'); }
 }
 function checkAchievements() {
   const c = city();
@@ -466,26 +474,26 @@ function refreshResidents() {
 /* 隨機事件：有原因、影響與可選擇的處理方式 */
 const EVENTS = [
   { id:'rain', title:'暴雨來襲', body:'氣象局發布豪雨特報，低窪地區可能積水，太陽能發電效率下降。', choices:[
-    ['投入 $3,000 加強排水', (c) => { c.money -= 3000; return '排水系統運作良好，城市安然度過暴雨。'; }],
-    ['不做處理', () => { weather = { kind:'暴雨', until: tickCount + 40 }; return '暴雨持續，居民抱怨積水與塞車。'; }]] },
+    ['投入 $3,000 加強排水（避免積水與塞車）', (c) => { c.money -= 3000; return '排水系統運作良好，城市安然度過暴雨。'; }],
+    ['不做處理（地圖積水、交通壅塞上升、幸福度下降）', () => { weather = { kind:'暴雨', until: tickCount + 40 }; return '暴雨持續，居民抱怨積水與塞車。'; }]] },
   { id:'heat', title:'熱浪警報', body:'連日高溫，用電量飆升，沒有醫院的城市居民健康風險上升。', choices:[
-    ['開放公共冷氣中心（$2,500）', (c) => { c.money -= 2500; return '居民在冷氣中心避暑，幸福度回升。'; }],
-    ['呼籲節電', () => { weather = { kind:'熱浪', until: tickCount + 40 }; return '熱浪持續，電力吃緊。'; }]] },
+    ['開放公共冷氣中心 $2,500（保護居民健康）', (c) => { c.money -= 2500; return '居民在冷氣中心避暑，幸福度回升。'; }],
+    ['呼籲節電（熱浪持續、電力吃緊）', () => { weather = { kind:'熱浪', until: tickCount + 40 }; return '熱浪持續，電力吃緊。'; }]] },
   { id:'festival', title:'大型城市活動', body:'觀光局想在中央廣場舉辦城市嘉年華，預期帶來人潮與商機。', choices:[
-    ['贊助 $5,000 舉辦活動', (c) => { c.money -= 5000; weather = { kind:'商業繁榮', until: tickCount + 60 }; return '嘉年華大成功！商業繁榮，稅收大增。'; }],
+    ['贊助 $5,000 舉辦活動（商業繁榮、稅收上升）', (c) => { c.money -= 5000; weather = { kind:'商業繁榮', until: tickCount + 60 }; return '嘉年華大成功！商業繁榮，稅收大增。'; }],
     ['婉拒，專心建設', () => '活動取消，城市恢復平靜。'] ] },
   { id:'protest', title:'居民抗議', body:'部分居民抗議污染與高稅率，要求市政府改善。', choices:[
-    ['承諾改善並補助 $4,000', (c) => { c.money -= 4000; return '居民接受承諾，抗議平息。記得蓋公園、降污染。'; }],
-    ['堅持現行政策', () => { weather = { kind:'抗議', until: tickCount + 30 }; return '抗議持續，幸福度受影響。'; }]] },
+    ['承諾改善並補助 $4,000（平息抗議）', (c) => { c.money -= 4000; return '居民接受承諾，抗議平息。記得蓋公園、降污染。'; }],
+    ['堅持現行政策（抗議持續、幸福度下降）', () => { weather = { kind:'抗議', until: tickCount + 30 }; return '抗議持續，幸福度受影響。'; }]] },
   { id:'tech', title:'科技突破', body:'本地實驗室發表重大突破，投資人與人才紛紛湧入。', choices:[
-    ['加碼投資 $6,000', (c) => { c.money -= 6000; c.research += 40; c.researchTotal += 40; return '研究點數 +40，科技園區聲名大噪。'; }],
+    ['加碼投資 $6,000（研究點數 +40）', (c) => { c.money -= 6000; c.research += 40; c.researchTotal += 40; return '研究點數 +40，科技園區聲名大噪。'; }],
     ['低調處理', (c) => { c.research += 12; c.researchTotal += 12; return '研究點數 +12。'; }]] },
   { id:'boom', title:'商業繁榮', body:'消費信心大增，商店街人潮不斷，是擴張商業的好時機。', choices:[
-    ['趁勢招商（$3,500）', (c) => { c.money -= 3500; weather = { kind:'商業繁榮', until: tickCount + 70 }; return '新商家進駐，稅收持續成長。'; }],
+    ['趁勢招商 $3,500（延長商業繁榮期）', (c) => { c.money -= 3500; weather = { kind:'商業繁榮', until: tickCount + 70 }; return '新商家進駐，稅收持續成長。'; }],
     ['靜觀其變', () => { weather = { kind:'商業繁榮', until: tickCount + 30 }; return '繁榮期不長，把握機會建設。'; }]] },
   { id:'energy', title:'能源短缺', body:'用電需求超過供應，部分地區可能跳電。', choices:[
-    ['緊急購電 $4,500', (c) => { c.money -= 4500; return '緊急購電成功，城市恢復供電。記得增建電廠。'; }],
-    ['分區限電', () => { weather = { kind:'限電', until: tickCount + 30 }; return '分區限電中，居民幸福度下降。'; }]] },
+    ['緊急購電 $4,500（立即恢復供電）', (c) => { c.money -= 4500; return '緊急購電成功，城市恢復供電。記得增建電廠。'; }],
+    ['分區限電（幸福度明顯下降）', () => { weather = { kind:'限電', until: tickCount + 30 }; return '分區限電中，居民幸福度下降。'; }]] },
 ];
 function maybeEvent() {
   if (tickCount < 60 || Math.random() > 0.012) return;
@@ -495,8 +503,23 @@ function maybeEvent() {
     (e.id !== 'energy' || !stats.powerOk) &&
     (e.id !== 'tech' || (stats.counts.techlab || 0) > 0));
   const ev = pool[Math.floor(Math.random() * pool.length)];
-  showModal(ev.title, esc(ev.body), ev.choices.map(([label, fn]) => ({
-    label, fn: () => { const result = fn(c); c.eventsHandled++; if (c.eventsHandled >= 5) unlockAchievement('event5'); logCity(`${ev.title}：${result}`); toast(result); computeStats(); refreshAll(); },
+  const drainage = (stats.counts.water || 0) + (stats.counts.park || 0);
+  let coverage = '';
+  if (ev.id === 'rain') coverage = drainage >= 4 ? '你的排水與綠地覆蓋充足，災情可望減輕。' : '排水覆蓋不足，低窪地區容易積水。';
+  if (ev.id === 'heat') coverage = stats.service.hospital ? '城市有醫院，居民健康有保障。' : '城市還沒有醫院，居民健康風險較高。';
+  if (ev.id === 'energy') coverage = `目前電力 ${fmt(stats.powerUse)} / ${fmt(stats.powerProd)}，供應吃緊。`;
+  sfx('event');
+  showModal(ev.title, esc(ev.body) + (coverage ? `<br><span class="muted">${esc(coverage)}</span>` : ''), ev.choices.map(([label, fn], idx) => ({
+    label, primary: idx === 0,
+    fn: () => {
+      const result = fn(c);
+      c.eventsHandled++;
+      if (c.eventsHandled >= 5) unlockAchievement('event5');
+      const tag = idx === 0 ? '危機時願意投入資源的市長' : '作風強硬、精打細算的市長';
+      mayorTag(tag);
+      logCity(`${ev.title}：市長${account.name}選擇「${label.split('（')[0]}」。${result} 居民評價：${tag}。`);
+      toast(result); computeStats(); refreshAll();
+    },
   })));
 }
 
@@ -546,7 +569,7 @@ function screenToTile(mx, my) {
   const y = Math.floor((dy / (TILE_H / 2) - dx / (TILE_W / 2)) / 2 + 0.5);
   return { x, y };
 }
-function centerCamera() { cam = { x: innerWidth / 2, y: innerHeight / 2 - GRID * TILE_H / 4, zoom: Math.min(1.35, innerWidth / 1100) }; }
+function centerCamera() { const zoom = Math.min(1.35, innerWidth / 1100); cam = { x: innerWidth / 2, y: innerHeight / 2 - GRID * (TILE_H / 2) * zoom + 30, zoom }; }
 const playableRadius = () => Math.min(12, 8 + city().stage);
 const inPlayable = (x, y) => Math.max(Math.abs(x - 13), Math.abs(y - 13)) <= playableRadius();
 function shade(hex, f) {
@@ -557,63 +580,163 @@ function shade(hex, f) {
 function diamond(cx, cy, w, h) {
   ctx.beginPath(); ctx.moveTo(cx, cy - h / 2); ctx.lineTo(cx + w / 2, cy); ctx.lineTo(cx, cy + h / 2); ctx.lineTo(cx - w / 2, cy); ctx.closePath();
 }
+function hash2(x, y) { let n = (x * 374761393 + y * 668265263) ^ 0x5bf03635; n = (n ^ (n >> 13)) * 1274126177; return ((n ^ (n >> 16)) >>> 0) / 4294967295; }
+function spawnParticles(x, y, color = '#ffd27a', n = 22) {
+  const { sx, sy } = iso(x, y);
+  for (let i = 0; i < n; i++) particles.push({ x: sx, y: sy - 10 * cam.zoom, vx: (Math.random() - 0.5) * 3.4, vy: -Math.random() * 3.2 - 1, life: 1, color });
+}
+function drawParticles() {
+  particles = particles.filter((p) => p.life > 0);
+  for (const p of particles) {
+    p.x += p.vx; p.y += p.vy; p.vy += 0.09; p.life -= 0.022;
+    ctx.globalAlpha = Math.max(0, p.life);
+    ctx.fillStyle = p.color;
+    ctx.beginPath(); ctx.arc(p.x, p.y, 3 * cam.zoom, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+}
+let audioCtx = null;
+function sfx(kind = 'click') {
+  if (!S?.settings?.sound) return;
+  try {
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    const notes = { click: [660], build: [523, 784], save: [659, 880], error: [220], event: [440, 554, 659], win: [523, 659, 784, 1046] }[kind] || [660];
+    notes.forEach((freq, i) => {
+      const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+      o.type = 'sine'; o.frequency.value = freq;
+      g.gain.setValueAtTime(0.0001, audioCtx.currentTime + i * 0.09);
+      g.gain.exponentialRampToValueAtTime(0.08, audioCtx.currentTime + i * 0.09 + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + i * 0.09 + 0.22);
+      o.connect(g).connect(audioCtx.destination);
+      o.start(audioCtx.currentTime + i * 0.09); o.stop(audioCtx.currentTime + i * 0.09 + 0.25);
+    });
+  } catch (_) { /* 音效失敗不影響遊戲 */ }
+}
 function drawBuilding(x, y, cell, night) {
   const def = CATALOG[cell.type];
   const { sx, sy } = iso(x, y);
-  const w = TILE_W * cam.zoom * 0.82, h = TILE_H * cam.zoom * 0.82;
-  const bh = (def.h || 10) * cam.zoom * (1 + ((cell.level || 1) - 1) * 0.25);
+  const z = cam.zoom;
+  const w = TILE_W * z * 0.84, h = TILE_H * z * 0.84;
+  const lv = cell.level || 1;
+  const bh = (def.h || 10) * z * (1 + (lv - 1) * 0.32);
   if (cell.type === 'road') {
-    diamond(sx, sy, TILE_W * cam.zoom, TILE_H * cam.zoom); ctx.fillStyle = '#39415a'; ctx.fill();
-    ctx.strokeStyle = 'rgba(255,220,120,.75)'; ctx.lineWidth = Math.max(1, 2 * cam.zoom); ctx.setLineDash([6 * cam.zoom, 6 * cam.zoom]);
+    diamond(sx, sy, TILE_W * z, TILE_H * z);
+    const g = ctx.createLinearGradient(sx, sy - h / 2, sx, sy + h / 2);
+    g.addColorStop(0, night ? '#2c3550' : '#454f6e'); g.addColorStop(1, night ? '#232b42' : '#39415a');
+    ctx.fillStyle = g; ctx.fill();
+    ctx.strokeStyle = 'rgba(255,220,120,.8)'; ctx.lineWidth = Math.max(1, 2 * z); ctx.setLineDash([6 * z, 6 * z]);
     ctx.beginPath(); ctx.moveTo(sx - w / 2, sy); ctx.lineTo(sx + w / 2, sy); ctx.stroke(); ctx.setLineDash([]);
+    if (night && (x + y) % 2 === 0) { // 路燈光暈
+      const glow = ctx.createRadialGradient(sx, sy - 14 * z, 1, sx, sy - 14 * z, 30 * z);
+      glow.addColorStop(0, 'rgba(255,224,150,.75)'); glow.addColorStop(1, 'rgba(255,224,150,0)');
+      ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(sx, sy - 14 * z, 30 * z, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#ffe9b0'; ctx.beginPath(); ctx.arc(sx, sy - 14 * z, 2.6 * z, 0, Math.PI * 2); ctx.fill();
+    }
+    if (weather.kind === '暴雨') { ctx.fillStyle = 'rgba(110,190,255,.5)'; ctx.beginPath(); ctx.ellipse(sx, sy + 3 * z, 17 * z, 6 * z, 0, 0, Math.PI * 2); ctx.fill(); }
     return;
   }
   if (cell.type === 'park' || cell.type === 'plaza') {
-    diamond(sx, sy, w, h); ctx.fillStyle = def.color; ctx.fill();
-    ctx.strokeStyle = 'rgba(255,255,255,.25)'; ctx.stroke();
-    const seed = (x * 31 + y * 17) % 5;
-    for (let i = 0; i < 3 + seed % 3; i++) {
-      const tx = sx + ((i * 37 + seed * 11) % 34 - 17) * cam.zoom, ty = sy + ((i * 23 + seed * 7) % 16 - 8) * cam.zoom;
-      ctx.fillStyle = '#5a4632'; ctx.fillRect(tx - 1.5 * cam.zoom, ty - 7 * cam.zoom, 3 * cam.zoom, 8 * cam.zoom);
-      ctx.fillStyle = cell.type === 'park' ? '#2f9e5f' : '#3fae6a';
-      ctx.beginPath(); ctx.arc(tx, ty - 13 * cam.zoom, 8 * cam.zoom, 0, Math.PI * 2); ctx.fill();
+    diamond(sx, sy, w, h);
+    const g = ctx.createLinearGradient(sx, sy - h / 2, sx, sy + h / 2);
+    g.addColorStop(0, shade(def.color, night ? 0.55 : 1.08)); g.addColorStop(1, shade(def.color, night ? 0.4 : 0.85));
+    ctx.fillStyle = g; ctx.fill(); ctx.strokeStyle = 'rgba(255,255,255,.3)'; ctx.stroke();
+    // 步道
+    ctx.strokeStyle = 'rgba(245,235,210,.75)'; ctx.lineWidth = 4 * z;
+    ctx.beginPath(); ctx.moveTo(sx - w / 2, sy); ctx.lineTo(sx + w / 2, sy); ctx.stroke();
+    for (let i = 0; i < 5; i++) {
+      const tx = sx + (hash2(x * 7 + i, y) - 0.5) * w * 0.75, ty = sy + (hash2(x, y * 7 + i) - 0.5) * h * 0.7;
+      ctx.fillStyle = 'rgba(0,0,0,.2)'; ctx.beginPath(); ctx.ellipse(tx + 4 * z, ty + 2 * z, 9 * z, 3.5 * z, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#5a4632'; ctx.fillRect(tx - 1.5 * z, ty - 8 * z, 3 * z, 9 * z);
+      ctx.fillStyle = night ? '#1f6e45' : '#2f9e5f';
+      ctx.beginPath(); ctx.arc(tx, ty - 15 * z, 9 * z, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = night ? '#2a8a58' : '#46c47c';
+      ctx.beginPath(); ctx.arc(tx - 4 * z, ty - 19 * z, 6 * z, 0, Math.PI * 2); ctx.fill();
+      if (night) { ctx.fillStyle = 'rgba(255,224,150,.9)'; ctx.beginPath(); ctx.arc(tx + 7 * z, ty - 6 * z, 1.8 * z, 0, Math.PI * 2); ctx.fill(); }
     }
-    if (cell.type === 'plaza') { ctx.fillStyle = '#8fd8f2'; ctx.beginPath(); ctx.ellipse(sx, sy, 12 * cam.zoom, 6 * cam.zoom, 0, 0, Math.PI * 2); ctx.fill(); }
+    if (cell.type === 'plaza') {
+      ctx.fillStyle = '#8fd8f2'; ctx.beginPath(); ctx.ellipse(sx, sy, 13 * z, 6.5 * z, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,.8)'; ctx.lineWidth = 1.6 * z;
+      const spout = 10 + Math.sin(Date.now() / 300 + x) * 3;
+      ctx.beginPath(); ctx.moveTo(sx, sy); ctx.quadraticCurveTo(sx - 6 * z, sy - spout * z, sx - 10 * z, sy + 2 * z);
+      ctx.moveTo(sx, sy); ctx.quadraticCurveTo(sx + 6 * z, sy - spout * z, sx + 10 * z, sy + 2 * z); ctx.stroke();
+    }
     return;
   }
-  // 立體建築：左面、右面、屋頂
   const topY = sy - bh;
-  ctx.fillStyle = 'rgba(0,0,0,.22)';
-  diamond(sx + 7 * cam.zoom, sy + 4 * cam.zoom, w, h); ctx.fill();
-  ctx.beginPath(); // 左面
-  ctx.moveTo(sx - w / 2, sy); ctx.lineTo(sx, sy + h / 2); ctx.lineTo(sx, topY + h / 2); ctx.lineTo(sx - w / 2, topY); ctx.closePath();
-  ctx.fillStyle = shade(def.color, night ? 0.5 : 0.78); ctx.fill();
-  ctx.beginPath(); // 右面
-  ctx.moveTo(sx + w / 2, sy); ctx.lineTo(sx, sy + h / 2); ctx.lineTo(sx, topY + h / 2); ctx.lineTo(sx + w / 2, topY); ctx.closePath();
-  ctx.fillStyle = shade(def.color, night ? 0.38 : 0.62); ctx.fill();
-  diamond(sx, topY, w, h); ctx.fillStyle = shade(def.roof || def.color, night ? 0.55 : 1); ctx.fill();
-  ctx.strokeStyle = 'rgba(255,255,255,.35)'; ctx.lineWidth = 1; ctx.stroke();
-  // 窗戶（夜晚亮燈）
-  const rows = clamp(Math.floor(bh / (16 * cam.zoom)), 1, 8);
-  for (let r = 0; r < rows; r++) for (let col = 0; col < 3; col++) {
-    const lit = ((x * 13 + y * 7 + r * 5 + col * 3) % 4) !== 0;
-    ctx.fillStyle = night ? (lit ? 'rgba(255,214,120,.95)' : 'rgba(30,45,80,.9)') : 'rgba(190,225,255,.85)';
-    const wx = sx - w * 0.32 + col * w * 0.2, wy = topY + h * 0.32 + r * 15 * cam.zoom + col * 3 * cam.zoom;
-    if (wy < sy + h * 0.3) ctx.fillRect(wx, wy, 5 * cam.zoom, 7 * cam.zoom);
-    const wx2 = sx + w * 0.08 + col * w * 0.18, wy2 = topY + h * 0.42 + r * 15 * cam.zoom - col * 3 * cam.zoom;
-    if (wy2 < sy + h * 0.3) ctx.fillRect(wx2, wy2, 5 * cam.zoom, 7 * cam.zoom);
-  }
-  if (cell.type === 'wind') {
-    const t = Date.now() / 700 + x + y;
-    ctx.strokeStyle = '#fff'; ctx.lineWidth = 3 * cam.zoom;
-    for (let i = 0; i < 3; i++) {
-      const a = t + i * Math.PI * 2 / 3;
-      ctx.beginPath(); ctx.moveTo(sx, topY); ctx.lineTo(sx + Math.cos(a) * 24 * cam.zoom, topY + Math.sin(a) * 24 * cam.zoom); ctx.stroke();
+  // 柔和投影
+  ctx.fillStyle = 'rgba(8,18,40,.28)';
+  diamond(sx + 10 * z, sy + 5 * z, w * 1.04, h * 1.04); ctx.fill();
+  const face = (pts, c1, c2) => {
+    const g = ctx.createLinearGradient(sx, topY, sx, sy + h / 2);
+    g.addColorStop(0, c1); g.addColorStop(1, c2);
+    ctx.beginPath(); pts.forEach(([px, py], i) => i ? ctx.lineTo(px, py) : ctx.moveTo(px, py)); ctx.closePath();
+    ctx.fillStyle = g; ctx.fill();
+  };
+  face([[sx - w / 2, sy], [sx, sy + h / 2], [sx, topY + h / 2], [sx - w / 2, topY]],
+    shade(def.color, night ? 0.62 : 1.02), shade(def.color, night ? 0.42 : 0.76));
+  face([[sx + w / 2, sy], [sx, sy + h / 2], [sx, topY + h / 2], [sx + w / 2, topY]],
+    shade(def.color, night ? 0.48 : 0.84), shade(def.color, night ? 0.32 : 0.6));
+  // 玻璃帷幕窗格（左右兩面，夜間暖燈）
+  const rows = clamp(Math.floor(bh / (13 * z)), 1, 10);
+  for (let r = 0; r < rows; r++) for (let col = 0; col < 4; col++) {
+    const lit = hash2(x * 31 + r * 7 + col, y * 17 + col * 3) > 0.32;
+    ctx.fillStyle = night ? (lit ? 'rgba(255,214,120,.96)' : 'rgba(26,42,78,.92)') : 'rgba(196,232,255,.88)';
+    const wy = topY + h * 0.34 + r * 12.5 * z;
+    if (wy < sy + h * 0.28) {
+      ctx.fillRect(sx - w * 0.4 + col * w * 0.11, wy + col * 2.4 * z, 5.4 * z, 7.5 * z);
+      ctx.fillRect(sx + w * 0.06 + col * w * 0.1, wy + (3 - col) * 2.4 * z, 5.4 * z, 7.5 * z);
     }
   }
-  if ((cell.level || 1) > 1) {
-    ctx.fillStyle = '#ffc93c'; ctx.font = `bold ${12 * cam.zoom}px sans-serif`; ctx.textAlign = 'center';
-    ctx.fillText('★'.repeat(cell.level - 1), sx, topY - 8 * cam.zoom);
+  // 屋頂：女兒牆、設備、天線
+  diamond(sx, topY, w, h);
+  const rg = ctx.createLinearGradient(sx, topY - h / 2, sx, topY + h / 2);
+  rg.addColorStop(0, shade(def.roof || def.color, night ? 0.7 : 1.12));
+  rg.addColorStop(1, shade(def.roof || def.color, night ? 0.5 : 0.92));
+  ctx.fillStyle = rg; ctx.fill();
+  ctx.strokeStyle = night ? 'rgba(84,216,255,.75)' : 'rgba(255,255,255,.55)';
+  ctx.lineWidth = Math.max(1, 1.6 * z); ctx.stroke();
+  ctx.fillStyle = shade(def.roof || def.color, night ? 0.45 : 0.72);
+  ctx.fillRect(sx - 11 * z, topY - 7 * z, 13 * z, 7 * z); // 屋頂設備
+  ctx.fillRect(sx + 5 * z, topY - 4 * z, 9 * z, 5 * z);
+  if (def.h >= 80) {
+    ctx.strokeStyle = night ? '#9fdcff' : '#dfeaff'; ctx.lineWidth = 1.6 * z;
+    ctx.beginPath(); ctx.moveTo(sx, topY - 4 * z); ctx.lineTo(sx, topY - 26 * z); ctx.stroke();
+    ctx.fillStyle = (Math.floor(Date.now() / 600) % 2) ? '#ff5f6e' : 'rgba(255,95,110,.35)';
+    ctx.beginPath(); ctx.arc(sx, topY - 28 * z, 3 * z, 0, Math.PI * 2); ctx.fill();
+  }
+  if (cell.type === 'hospital') {
+    ctx.fillStyle = '#e64555';
+    ctx.fillRect(sx - 3 * z, topY - 13 * z, 6 * z, 18 * z);
+    ctx.fillRect(sx - 9 * z, topY - 7 * z, 18 * z, 6 * z);
+  }
+  if (cell.type === 'solar') {
+    ctx.fillStyle = night ? '#1d4e89' : '#2f7fe0';
+    for (let i = 0; i < 3; i++) { ctx.save(); ctx.translate(sx - 16 * z + i * 15 * z, topY + 2 * z); ctx.transform(1, 0.32, -0.55, 0.72, 0, 0); ctx.fillRect(0, 0, 13 * z, 15 * z); ctx.restore(); }
+  }
+  if (cell.type === 'factory' || cell.type === 'coal') {
+    ctx.fillStyle = '#6a5c4e'; ctx.fillRect(sx + 12 * z, topY - 30 * z, 8 * z, 32 * z);
+    for (let i = 0; i < 3; i++) {
+      const t = (Date.now() / 900 + i / 3 + hash2(x, y)) % 1;
+      ctx.fillStyle = `rgba(235,240,248,${0.5 * (1 - t)})`;
+      ctx.beginPath(); ctx.arc(sx + 16 * z + t * 16 * z, topY - 34 * z - t * 26 * z, (5 + t * 9) * z, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+  if (cell.type === 'shop' || cell.type === 'mall' || cell.type === 'hotel') { // 招牌燈
+    ctx.fillStyle = night ? '#ffd27a' : 'rgba(255,210,122,.85)';
+    ctx.fillRect(sx - w * 0.34, sy - 12 * z, w * 0.68, 4.5 * z);
+  }
+  if (cell.type === 'wind') {
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = 3.4 * z;
+    ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(sx, topY); ctx.stroke();
+    const t = Date.now() / 650 + x + y;
+    for (let i = 0; i < 3; i++) {
+      const a = t + i * Math.PI * 2 / 3;
+      ctx.beginPath(); ctx.moveTo(sx, topY); ctx.lineTo(sx + Math.cos(a) * 27 * z, topY + Math.sin(a) * 27 * z); ctx.stroke();
+    }
+  }
+  if (lv > 1) {
+    ctx.fillStyle = '#ffc93c'; ctx.font = `bold ${12 * z}px sans-serif`; ctx.textAlign = 'center';
+    ctx.fillText('★'.repeat(lv - 1), sx, topY - 10 * z);
   }
 }
 function draw() {
@@ -641,13 +764,26 @@ function draw() {
     const { sx, sy } = iso(x, y);
     if (sx < -90 || sx > innerWidth + 90 || sy < -90 || sy > innerHeight + 90) continue;
     const locked = !inPlayable(x, y);
+    const hv = hash2(x, y);
     diamond(sx, sy, TILE_W * cam.zoom, TILE_H * cam.zoom);
-    ctx.fillStyle = locked ? (night ? '#1c2a44' : '#8aa88f')
-      : c.theme === 'space' ? ((x + y) % 2 ? '#3a4470' : '#424e7e')
-      : c.theme === 'port' && (x < 3 || y > GRID - 4) ? '#5fb8d9'
-      : ((x + y) % 2 ? (night ? '#2c5a3c' : '#79c47e') : (night ? '#326646' : '#86cf8a'));
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(255,255,255,.14)'; ctx.lineWidth = 1; ctx.stroke();
+    const gg = ctx.createLinearGradient(sx, sy - TILE_H * cam.zoom / 2, sx, sy + TILE_H * cam.zoom / 2);
+    if (locked) { gg.addColorStop(0, night ? '#22314e' : '#93b096'); gg.addColorStop(1, night ? '#18263e' : '#7f9c84'); }
+    else if (c.theme === 'space') { gg.addColorStop(0, hv > .5 ? '#46538a' : '#3d4a7e'); gg.addColorStop(1, '#323e6a'); }
+    else if (c.theme === 'port' && (x < 3 || y > GRID - 4)) { gg.addColorStop(0, '#6fc6e6'); gg.addColorStop(1, '#4aa3c9'); }
+    else { gg.addColorStop(0, night ? (hv > .5 ? '#336b47' : '#2d6242') : (hv > .5 ? '#8fd694' : '#7cc984')); gg.addColorStop(1, night ? '#265238' : '#68b873'); }
+    ctx.fillStyle = gg; ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,.12)'; ctx.lineWidth = 1; ctx.stroke();
+    if (!locked && !c.grid[y][x] && hv > 0.86 && c.theme !== 'space') { // 空地裝飾樹
+      ctx.fillStyle = '#5a4632'; ctx.fillRect(sx - 1.4 * cam.zoom, sy - 7 * cam.zoom, 2.8 * cam.zoom, 8 * cam.zoom);
+      ctx.fillStyle = night ? '#226b44' : '#35a862';
+      ctx.beginPath(); ctx.arc(sx, sy - 13 * cam.zoom, 8 * cam.zoom, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = night ? '#2c8554' : '#4cc47c';
+      ctx.beginPath(); ctx.arc(sx - 4 * cam.zoom, sy - 17 * cam.zoom, 5.5 * cam.zoom, 0, Math.PI * 2); ctx.fill();
+    }
+    if (weather.kind === '暴雨' && !locked && hv > 0.72) { // 積水
+      ctx.fillStyle = 'rgba(120,200,255,.55)';
+      ctx.beginPath(); ctx.ellipse(sx, sy + 2 * cam.zoom, 18 * cam.zoom, 6.5 * cam.zoom, 0, 0, Math.PI * 2); ctx.fill();
+    }
     if (hover && hover.x === x && hover.y === y) {
       diamond(sx, sy, TILE_W * cam.zoom, TILE_H * cam.zoom);
       ctx.fillStyle = selectedTool ? 'rgba(255,201,60,.45)' : 'rgba(255,255,255,.3)'; ctx.fill();
@@ -663,14 +799,15 @@ function draw() {
   cells.sort((a, b) => a[0] - b[0]);
   for (const [, x, y] of cells) drawBuilding(x, y, c.grid[y][x], night);
   updateAgents(night);
+  drawParticles();
   // 雲
   if (S.settings.effects) {
-    ctx.fillStyle = night ? 'rgba(200,215,255,.16)' : 'rgba(255,255,255,.75)';
+    ctx.fillStyle = night ? 'rgba(200,215,255,.13)' : 'rgba(255,255,255,.5)';
     for (const cl of clouds) {
       cl.x += cl.v; if (cl.x > innerWidth + 160) cl.x = -160;
       ctx.beginPath();
-      ctx.ellipse(cl.x, cl.y, 62 * cl.s, 20 * cl.s, 0, 0, Math.PI * 2);
-      ctx.ellipse(cl.x + 42 * cl.s, cl.y + 6 * cl.s, 44 * cl.s, 16 * cl.s, 0, 0, Math.PI * 2);
+      ctx.ellipse(cl.x, cl.y, 46 * cl.s, 15 * cl.s, 0, 0, Math.PI * 2);
+      ctx.ellipse(cl.x + 32 * cl.s, cl.y + 5 * cl.s, 34 * cl.s, 12 * cl.s, 0, 0, Math.PI * 2);
       ctx.fill();
     }
     if (weather.kind === '暴雨') {
@@ -707,7 +844,13 @@ function updateAgents(night) {
       ctx.fillStyle = a.color;
       ctx.beginPath(); ctx.roundRect(sx - 9 * cam.zoom, sy - 8 * cam.zoom, 18 * cam.zoom, 9 * cam.zoom, 4 * cam.zoom); ctx.fill();
       ctx.fillStyle = 'rgba(20,30,55,.9)'; ctx.fillRect(sx - 5 * cam.zoom, sy - 12 * cam.zoom, 10 * cam.zoom, 6 * cam.zoom);
-      if (night) { ctx.fillStyle = 'rgba(255,240,170,.9)'; ctx.beginPath(); ctx.arc(sx + 10 * cam.zoom, sy - 4 * cam.zoom, 2.6 * cam.zoom, 0, Math.PI * 2); ctx.fill(); }
+      if (night) {
+        ctx.strokeStyle = 'rgba(255,214,120,.55)'; ctx.lineWidth = 3 * cam.zoom;
+        ctx.beginPath(); ctx.moveTo(sx - 26 * cam.zoom, sy - 3 * cam.zoom); ctx.lineTo(sx + 9 * cam.zoom, sy - 4 * cam.zoom); ctx.stroke();
+        ctx.strokeStyle = 'rgba(255,95,110,.5)';
+        ctx.beginPath(); ctx.moveTo(sx - 26 * cam.zoom, sy + 1 * cam.zoom); ctx.lineTo(sx - 9 * cam.zoom, sy); ctx.stroke();
+        ctx.fillStyle = 'rgba(255,240,170,.95)'; ctx.beginPath(); ctx.arc(sx + 10 * cam.zoom, sy - 4 * cam.zoom, 2.8 * cam.zoom, 0, Math.PI * 2); ctx.fill();
+      }
     } else {
       ctx.fillStyle = a.color; ctx.beginPath(); ctx.arc(sx, sy - 9 * cam.zoom, 4 * cam.zoom, 0, Math.PI * 2); ctx.fill();
       ctx.fillRect(sx - 2.4 * cam.zoom, sy - 6 * cam.zoom, 4.8 * cam.zoom, 8 * cam.zoom);
@@ -747,25 +890,50 @@ function showModal(title, bodyHtml, actions) {
   }
   $('modal').hidden = false;
 }
+function updateGuide() {
+  const banner = $('guideBanner');
+  if (!S || S.settings.guideDone || $('gameView').hidden) { banner.hidden = true; return; }
+  const c = city();
+  let step = null;
+  if ((stats.counts.house || 0) < 6) step = ['新手引導 1/4', '在左下角選「住宅小屋」，點空地蓋房子，人口才會住進來。'];
+  else if ((stats.counts.shop || 0) < 3) step = ['新手引導 2/4', '蓋幾間「商店」滿足購物需求，也能增加稅收與就業。'];
+  else if (!stats.powerOk || !stats.waterOk) step = ['新手引導 3/4', '電力或供水不足了，到「能源」類增建電廠與供水站。'];
+  else if (c.stage === 0) step = ['新手引導 4/4', '打開右側「任務」完成第一階段目標，解鎖更多建築與土地。'];
+  if (!step) { banner.hidden = true; return; }
+  banner.innerHTML = `<b>${step[0]}</b><span>${step[1]}</span><button id="guideQuest">看任務</button><button id="guideClose">知道了</button>`;
+  banner.hidden = false;
+  $('guideQuest').onclick = () => openPanel('quests');
+  $('guideClose').onclick = () => { S.settings.guideDone = true; banner.hidden = true; persist('auto'); };
+}
+function mayorTag(tag) {
+  const c = city();
+  c.mayorTags = c.mayorTags || [];
+  if (!c.mayorTags.includes(tag)) c.mayorTags.push(tag);
+}
 function refreshTopBar() {
   if (!S || !stats) return;
   const c = city();
   $('cityNameLabel').textContent = WORLDS.find((w) => w.id === S.currentWorld).name + ' · Lv.' + cityLevel();
   $('dateLabel').textContent = `第 ${c.year} 年 · ${c.month} 月 ${c.day} 日 ${String(c.hour).padStart(2, '0')}:00`;
   $('weatherLabel').textContent = weather.kind + (c.hour >= 19 || c.hour < 6 ? ' · 夜晚' : ' · 白天');
-  const res = [
-    ['資金', '$' + fmt(c.money), c.money < 0],
-    ['人口', fmt(c.pop) + ' / ' + fmt(stats.popCap), stats.popCap <= c.pop],
-    ['幸福', Math.round(stats.happy) + '%', stats.happy < 45],
-    ['電力', `${fmt(stats.powerUse)} / ${fmt(stats.powerProd)}`, !stats.powerOk],
-    ['供水', `${fmt(stats.waterUse)} / ${fmt(stats.waterProd)}`, !stats.waterOk],
-    ['就業', fmt(stats.jobs) + ' 名額', stats.unemployment > 0.35],
-    ['交通', Math.round(stats.traffic * 100) + '% 壅塞', stats.traffic > 0.6],
-    ['污染', Math.round(stats.pollutionLevel) + '', stats.pollutionLevel > 45],
-    ['評價', '★'.repeat(Math.floor(stats.rating)) + (stats.rating % 1 ? '☆' : ''), false],
-    ['月淨收', (stats.monthlyNet >= 0 ? '+' : '') + '$' + fmt(stats.monthlyNet), stats.monthlyNet < 0],
+  const core = [
+    ['💰 資金', '$' + fmt(c.money), c.money < 0],
+    ['👥 人口', fmt(c.pop) + ' / ' + fmt(stats.popCap), stats.popCap <= c.pop],
+    ['😊 幸福', Math.round(stats.happy) + '%', stats.happy < 45],
+    ['📈 月淨收', (stats.monthlyNet >= 0 ? '+' : '') + '$' + fmt(stats.monthlyNet), stats.monthlyNet < 0],
   ];
-  $('resourceBar').innerHTML = res.map(([l, v, warn]) => `<span class="res${warn ? ' warn' : ''}"><span class="lbl">${l}</span><b>${v}</b></span>`).join('');
+  const mini = [
+    ['⚡ 電力', `${fmt(stats.powerUse)}/${fmt(stats.powerProd)}`, !stats.powerOk, stats.powerProd && stats.powerUse / stats.powerProd > 0.85],
+    ['💧 供水', `${fmt(stats.waterUse)}/${fmt(stats.waterProd)}`, !stats.waterOk, stats.waterProd && stats.waterUse / stats.waterProd > 0.85],
+    ['💼 就業', fmt(stats.employed) + '/' + fmt(stats.workforce), stats.unemployment > 0.4, stats.unemployment > 0.25],
+    ['🚗 交通', Math.round(stats.traffic * 100) + '%', stats.traffic > 0.65, stats.traffic > 0.45],
+    ['🌫️ 污染', Math.round(stats.pollutionLevel) + '', stats.pollutionLevel > 50, stats.pollutionLevel > 30],
+    ['⭐ 評價', stats.rating + ' 星', false, false],
+  ];
+  $('resourceBar').innerHTML =
+    core.map(([l, v, warn]) => `<span class="res core${warn ? ' warn' : ''}"><span class="lbl">${l}</span><b>${v}</b></span>`).join('') +
+    mini.map(([l, v, warn, mid]) => `<span class="res mini${warn ? ' warn' : mid ? ' mid' : ''}" title="${l}"><span class="dot"></span>${l.split(' ')[0]} <b>${v}</b></span>`).join('');
+  updateGuide();
 }
 function refreshAll() { computeStats(); refreshTopBar(); renderBuildItems(); if (activePanel) renderPanel(activePanel); }
 
@@ -825,7 +993,7 @@ function placeAt(x, y) {
     if (c.money < cost) { toast(`資金不足：${def.name} 需要 $${fmt(cost)}`); return; }
     c.money -= cost;
     c.grid[y][x] = { type: selectedTool, level: 1 };
-    c.built++;
+    c.built++; spawnParticles(x, y); sfx('build');
     if (selectedTool !== 'road') toast(`${def.name} 建造完成！`);
     computeStats(); refreshAll(); checkAchievements();
     return;
@@ -866,6 +1034,7 @@ function renderInfoPanel() {
   if (up) up.onclick = () => {
     if (c.money < upCost) { toast('資金不足，無法升級'); return; }
     c.money -= upCost; cell.level = lv + 1;
+    spawnParticles(selectedCell.x, selectedCell.y, '#54d8ff', 30); sfx('win');
     toast(`${def.name} 升級到 Lv.${cell.level}！產能提升。`);
     computeStats(); refreshAll(); renderInfoPanel();
   };
@@ -880,12 +1049,16 @@ function openPanel(name) {
 }
 function renderPanel(name) {
   const c = city();
-  const titles = { quests: '任務', tech: '科技樹', residents: '居民', city: '城市資訊', achievements: '成就與圖鑑', saves: '存檔管理', settings: '設定' };
+  const titles = { advisor: 'AI 顧問', quests: '任務', tech: '科技樹', residents: '居民', city: '城市資訊', achievements: '成就與圖鑑', saves: '存檔管理', settings: '設定' };
   $('sideTitle').textContent = titles[name] || '面板';
   const body = $('sideBody');
   if (name === 'quests') {
+    const mayorCard = `<div class="card"><span class="tag gold">市長檔案</span><h3>${esc(account.name)}</h3>
+      <div class="muted">${esc(WORLDS.find((w) => w.id === S.currentWorld).name)}市長 · Lv.${cityLevel()} · 評價 ${stats.rating} 星 · 處理事件 ${c.eventsHandled} 次</div>
+      <div style="margin-top:7px">${(c.mayorTags || ['新任市長']).map((t) => `<span class="tag">${esc(t)}</span>`).join('')}</div></div>`;
+
     const stage = STAGES[c.stage];
-    body.innerHTML = (stage ? `<div class="card"><span class="tag gold">主線</span><h3>${esc(stage.name)}</h3>
+    body.innerHTML = mayorCard + (stage ? `<div class="card"><span class="tag gold">主線</span><h3>${esc(stage.name)}</h3>
       ${stage.goals.map(([key, target, label]) => { const v = goalValue(key); const pct = clamp(v / target * 100, 0, 100);
         return `<div class="row"><span>${v >= target ? '✅' : '⬜'} ${esc(label)}</span><b>${fmt(Math.min(v, target))} / ${fmt(target)}</b></div><div class="progress"><i style="width:${pct}%"></i></div>`; }).join('')}
       <div class="muted">獎勵 $${fmt(stage.reward)} · 解鎖：${esc(stage.unlock)}</div></div>`
@@ -912,7 +1085,8 @@ function renderPanel(name) {
   }
   if (name === 'residents') {
     body.innerHTML = `<div class="card"><div class="row"><span>總人口</span><b>${fmt(c.pop)} 人</b></div>
-      <div class="row"><span>就業名額</span><b>${fmt(stats.jobs)}</b></div>
+      <div class="row"><span>勞動人口</span><b>${fmt(stats.workforce)} 人</b></div>
+      <div class="row"><span>已就業 / 工作名額</span><b>${fmt(stats.employed)} / ${fmt(stats.jobs)}</b></div>
       <div class="row"><span>失業率</span><b>${Math.round(stats.unemployment * 100)}%</b></div>
       <div class="muted">以下為抽樣居民，點名字聽聽他們的心聲。</div></div>`
       + c.residents.slice(0, 24).map((r, i) => `<div class="card" data-resident="${i}" style="cursor:pointer">
@@ -957,6 +1131,7 @@ function renderPanel(name) {
     }).join('') + '<div class="card"><h3>建築圖鑑</h3>' + Object.values(CATALOG).map((d) =>
       `<div class="kv"><span>${d.ico} ${d.name}</span><span class="muted">${unlocked(d) ? '$' + fmt(d.cost) : '未解鎖'}</span></div>`).join('') + '</div>';
   }
+  if (name === 'advisor') renderAdvisorPanel(body);
   if (name === 'saves') renderSavesPanel(body);
   if (name === 'settings') {
     body.innerHTML = `<div class="card"><h3>帳號</h3>
@@ -964,20 +1139,134 @@ function renderPanel(name) {
       <div class="kv"><span class="muted">ID</span><b>${esc(account.id)}</b></div>
       <div class="kv"><span class="muted">類型</span><b>${account.provider === 'google' ? 'Google 帳號' : '本地帳號'}（${esc(account.source)}）</b></div>
       <div class="muted" style="margin-top:8px">${account.provider === 'google'
-        ? 'Google 帳號：存檔存在本機 IndexedDB，並可嘗試同步到 Ah yoo~ 網站雲端（後端完成後自動啟用）。'
+        ? 'Google 帳號：存檔保存在本機，雲端同步即將開放。'
         : '本地帳號：存檔只存在這台裝置（IndexedDB），依帳號 ID 分開保存。'}</div></div>
       <div class="card"><h3>遊戲設定</h3>
         <label class="kv"><span>自動存檔（每月）</span><input type="checkbox" id="setAutosave" ${S.settings.autosave ? 'checked' : ''}></label>
         <label class="kv"><span>天氣與雲朵特效</span><input type="checkbox" id="setEffects" ${S.settings.effects ? 'checked' : ''}></label>
+        <label class="kv"><span>介面音效</span><input type="checkbox" id="setSound" ${S.settings.sound !== false ? 'checked' : ''}></label>
       </div>
       <div class="card"><h3>操作說明</h3><div class="muted">
         拖曳：移動地圖<br>滾輪 / 雙指：縮放<br>點空地：建造所選建築<br>點建築：查看資訊、升級、拆除<br>右鍵 / Esc：取消工具<br>小地圖點擊：移動視角</div></div>
       <button class="btn big" id="backHomeBtn">回到首頁</button>`;
     $('setAutosave').onchange = (e) => { S.settings.autosave = e.target.checked; persist('auto'); };
     $('setEffects').onchange = (e) => { S.settings.effects = e.target.checked; persist('auto'); };
+    $('setSound').onchange = (e) => { S.settings.sound = e.target.checked; persist('auto'); if (e.target.checked) sfx('save'); };
     $('backHomeBtn').onclick = async () => { await persist('auto'); renderWorldList(); $('gameView').hidden = true; $('homeView').hidden = false; };
   }
 }
+
+/* ---------------- AI 顧問 ----------------
+   預設使用本機規則分析（免金鑰、離線可用）。
+   玩家也可填第三方 OpenAI 相容 API（endpoint / model / key），
+   設定依帳號保存在這台裝置；只有按下詢問時才會送出城市摘要。 */
+let advisorChat = [];
+const aiSettingsKey = () => `aicity_ai:${account.provider}:${account.id}`;
+function loadAiSettings() {
+  try { return JSON.parse(localStorage.getItem(aiSettingsKey()) || '{}'); } catch (_) { return {}; }
+}
+function citySummary() {
+  const c = city();
+  return `城市:${WORLDS.find((w) => w.id === S.currentWorld).name} 等級Lv.${cityLevel()} 階段${c.stage + 1} 資金$${fmt(c.money)} 人口${fmt(c.pop)}/${fmt(stats.popCap)} 幸福${Math.round(stats.happy)}% 電力${fmt(stats.powerUse)}/${fmt(stats.powerProd)} 供水${fmt(stats.waterUse)}/${fmt(stats.waterProd)} 勞動人口${fmt(stats.workforce)} 已就業${fmt(stats.employed)} 工作名額${fmt(stats.jobs)} 失業率${Math.round(stats.unemployment * 100)}% 交通壅塞${Math.round(stats.traffic * 100)}% 污染${Math.round(stats.pollutionLevel)} 月稅收$${fmt(stats.monthlyTax)} 月維護$${fmt(stats.upkeep)} 月淨收$${fmt(stats.monthlyNet)} 研究${fmt(c.research)}點(${stats.researchRate.toFixed(1)}/月) 稅率${c.taxRate}% 天氣${weather.kind} 建築${JSON.stringify(stats.counts)}`;
+}
+function localAdvice() {
+  const c = city(); const tips = [];
+  if (!stats.powerOk) tips.push(`⚡ 電力不足（${fmt(stats.powerUse)}/${fmt(stats.powerProd)}）：先增建太陽能電廠或風力發電機，否則幸福度與人口成長都會受拖累。`);
+  else if (stats.powerProd && stats.powerUse / stats.powerProd > 0.85) tips.push('⚡ 電力快滿載了，下一批建築前先預留發電容量。');
+  if (!stats.waterOk) tips.push(`💧 供水不足（${fmt(stats.waterUse)}/${fmt(stats.waterProd)}）：增建供水站是目前最優先的事。`);
+  if (stats.popCap <= c.pop * 1.1) tips.push('🏠 住宅容量快滿了：蓋住宅小屋或公寓大樓，人口才有空間成長。');
+  if (stats.unemployment > 0.3) tips.push(`💼 失業率 ${Math.round(stats.unemployment * 100)}%（勞動人口 ${fmt(stats.workforce)}、工作名額 ${fmt(stats.jobs)}）：蓋商店、辦公大樓或工廠增加就業。`);
+  if (stats.traffic > 0.5) tips.push(`🚗 交通壅塞 ${Math.round(stats.traffic * 100)}%：補道路網格、研究 AI 號誌系統，或規劃交通樞紐站。`);
+  if (stats.pollutionLevel > 35) tips.push(`🌫️ 污染指數 ${Math.round(stats.pollutionLevel)} 偏高：工廠遠離住宅、多蓋公園，或研究綠色城市科技。`);
+  if (stats.monthlyNet < 0) tips.push(`📉 每月赤字 $${fmt(-stats.monthlyNet)}：發展商業稅收、適度調高稅率，或拆除低效益建築。`);
+  if (stats.researchRate < 1) tips.push('🔬 研究產出很低：學校與科技實驗室能產出研究點數，推動科技樹。');
+  if (stats.happy < 55) tips.push(`😟 幸福度只有 ${Math.round(stats.happy)}%：公園、學校、醫院、治安與就業都會直接改善。`);
+  const stage = STAGES[c.stage];
+  if (stage) {
+    const next = stage.goals.find(([key, target]) => goalValue(key) < target);
+    if (next) tips.push(`📋 主線下一步：${next[2]}（目前 ${fmt(goalValue(next[0]))} / ${fmt(next[1])}），完成獎勵 $${fmt(stage.reward)}。`);
+  }
+  if (!tips.length) tips.push('🌟 城市運作健康！可以往下一階段擴張：升級核心建築、研究科技，或前往海港／太空城市發展。');
+  return tips;
+}
+function localAnswer(question) {
+  const q = question || '';
+  const tips = localAdvice();
+  if (/電|power/i.test(q)) return `目前電力 ${fmt(stats.powerUse)} / ${fmt(stats.powerProd)}。${stats.powerOk ? '供應充足，但擴建前記得預留容量。' : '已經不足，請優先增建電廠。'}`;
+  if (/錢|資金|稅|赤字|賺/i.test(q)) return `資金 $${fmt(city().money)}，每月稅收 $${fmt(stats.monthlyTax)}、維護 $${fmt(stats.upkeep)}、淨收 $${fmt(stats.monthlyNet)}。商業建築與人口成長是主要收入來源。`;
+  if (/人口|住宅|住/i.test(q)) return `人口 ${fmt(city().pop)} / 容量 ${fmt(stats.popCap)}。幸福度、就業、水電充足時人口成長最快。`;
+  if (/幸福|居民|開心/i.test(q)) return `幸福度 ${Math.round(stats.happy)}%。公園、學校、醫院、治安、就業與低污染是最有效的提升方式。`;
+  if (/交通|塞車|路/i.test(q)) return `交通壅塞 ${Math.round(stats.traffic * 100)}%，道路 ${stats.roads} 格。補齊路網、研究 AI 號誌系統都能改善。`;
+  return '市長，這是我目前的分析：\n' + tips.join('\n');
+}
+function renderAdvisorPanel(body) {
+  const cfg = loadAiSettings();
+  const tips = localAdvice();
+  body.innerHTML = `<div class="card"><span class="tag gold">城市即時分析</span>
+      ${tips.map((t) => `<div style="margin:7px 0;line-height:1.6">${esc(t)}</div>`).join('')}</div>
+    <div class="advisor-chat" id="advisorChat">
+      ${advisorChat.map((m) => `<div class="advisor-msg${m.me ? ' me' : ''}">${esc(m.text)}</div>`).join('') || '<div class="advisor-msg">市長好，我是你的 AI 顧問。可以問我「下一步該蓋什麼」「為什麼幸福度低」「怎麼增加收入」。</div>'}
+    </div>
+    <div class="advisor-form"><input id="advisorInput" placeholder="問 AI 顧問..." maxlength="300"><button class="btn primary" id="advisorAsk">詢問</button></div>
+    <div class="card" style="margin-top:14px"><h3>第三方 AI API（選用）</h3>
+      <div class="muted">不填也能用本機顧問。填入 OpenAI 相容 API 後，詢問會改由該服務回答；設定只保存在這台裝置的你的帳號下，按下詢問時才會送出城市摘要與問題。</div>
+      <label class="muted">API Endpoint</label><input class="field" id="aiEndpoint" placeholder="https://api.openai.com/v1/chat/completions" value="${esc(cfg.endpoint || '')}">
+      <label class="muted">模型 Model</label><input class="field" id="aiModel" placeholder="gpt-4o-mini" value="${esc(cfg.model || '')}">
+      <label class="muted">API Key</label><input class="field" id="aiKey" type="password" placeholder="${cfg.key ? '已保存（輸入新值可覆蓋）' : 'sk-...'}">
+      <div style="display:flex;gap:8px"><button class="btn small" id="aiSave">保存到我的帳號</button><button class="btn small" id="aiClear">清除</button></div>
+      <div id="aiStatus" class="muted" style="margin-top:8px">${cfg.key ? '目前使用第三方 AI API 回答。' : '目前使用本機顧問（免金鑰）。'}</div>
+    </div>`;
+  const ask = async () => {
+    const input = $('advisorInput');
+    const q = input.value.trim(); if (!q) return;
+    input.value = '';
+    advisorChat.push({ me: true, text: q });
+    renderAdvisorPanel(body);
+    const settings = loadAiSettings();
+    let answer = '';
+    if (settings.key && settings.endpoint) {
+      try {
+        const res = await fetch(settings.endpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + settings.key },
+          body: JSON.stringify({
+            model: settings.model || 'gpt-4o-mini',
+            messages: [
+              { role: 'system', content: '你是城市經營遊戲《AI CITY — 智慧城市》的 AI 顧問。用繁體中文、簡潔具體地給市長建議，不要編造不存在的建築。' },
+              { role: 'user', content: `城市現況：${citySummary()}\n市長問題：${q}` },
+            ],
+          }),
+        });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const data = await res.json();
+        answer = data.choices?.[0]?.message?.content || '';
+        if (!answer) throw new Error('API 沒有回傳內容');
+      } catch (err) {
+        answer = `第三方 AI 暫時連不上（${err.message}），先用本機顧問回答：\n` + localAnswer(q);
+      }
+    } else {
+      answer = localAnswer(q);
+    }
+    advisorChat.push({ me: false, text: answer });
+    sfx('click');
+    if (activePanel === 'advisor') renderAdvisorPanel(body);
+  };
+  $('advisorAsk').onclick = ask;
+  $('advisorInput').onkeydown = (e) => { if (e.key === 'Enter') ask(); };
+  $('aiSave').onclick = () => {
+    const old = loadAiSettings();
+    const next = {
+      endpoint: $('aiEndpoint').value.trim() || 'https://api.openai.com/v1/chat/completions',
+      model: $('aiModel').value.trim() || 'gpt-4o-mini',
+      key: $('aiKey').value.trim() || old.key || '',
+    };
+    localStorage.setItem(aiSettingsKey(), JSON.stringify(next));
+    $('aiStatus').textContent = next.key ? '已保存到你的帳號，之後詢問會使用第三方 AI API。' : '已保存設定（尚未填 API Key，仍使用本機顧問）。';
+    sfx('save');
+  };
+  $('aiClear').onclick = () => { localStorage.removeItem(aiSettingsKey()); renderAdvisorPanel(body); };
+}
+
 async function renderSavesPanel(body) {
   const slots = ['auto', '1', '2', '3'];
   const infos = {};
@@ -994,7 +1283,7 @@ async function renderSavesPanel(body) {
         </div></div>`;
     }).join('')
     + `<div class="card"><h3>雲端 / 備份</h3>
-        <div class="muted">${account.provider === 'google' ? '將存檔同步到 Ah yoo~ 網站雲端（需網站後端 /api/aicity 完成；未完成時會提示並保留本機存檔）。' : '本地帳號不使用雲端；可匯出 JSON 備份，換電腦時再匯入。'}</div>
+        <div class="muted">${account.provider === 'google' ? '將存檔同步到雲端，換電腦也能繼續經營你的城市。' : '本地帳號不使用雲端；可匯出 JSON 備份，換電腦時再匯入。'}</div>
         <div style="display:flex;gap:8px;margin-top:9px;flex-wrap:wrap">
           ${account.provider === 'google' ? '<button class="btn small" id="cloudUp">上傳雲端</button><button class="btn small" id="cloudDown">下載雲端</button>' : ''}
           <button class="btn small" id="exportBtn">匯出 JSON</button>
@@ -1002,7 +1291,7 @@ async function renderSavesPanel(body) {
           <input type="file" id="importFile" accept=".json,application/json" hidden>
         </div><div id="cloudStatus" class="muted" style="margin-top:8px"></div></div>`;
   for (const btn of body.querySelectorAll('[data-save]')) btn.onclick = async () => {
-    await persist(btn.dataset.save); unlockAchievement('save');
+    await persist(btn.dataset.save); unlockAchievement('save'); sfx('save');
     toast('存檔完成'); renderSavesPanel(body);
   };
   for (const btn of body.querySelectorAll('[data-load]')) btn.onclick = async () => {
@@ -1019,7 +1308,7 @@ async function renderSavesPanel(body) {
       const res = await fetch(CLOUD_API + '/save', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ accountId: account.id, provider: account.provider, save: S }) });
       if (!res.ok) throw new Error('HTTP ' + res.status);
       cloudStatus('雲端同步成功 ✓'); toast('雲端同步成功');
-    } catch (err) { cloudStatus(`雲端後端尚未完成（${err.message}），存檔已安全保存在本機。`); }
+    } catch (err) { cloudStatus('雲端同步即將開放，存檔已安全保存在本機。'); }
   };
   if (down) down.onclick = async () => {
     cloudStatus('正在從雲端下載...');
@@ -1030,7 +1319,7 @@ async function renderSavesPanel(body) {
       if (!data.save?.cities) throw new Error('雲端沒有存檔');
       S = data.save; await persist('auto'); computeStats(); refreshAll();
       cloudStatus('雲端存檔下載完成 ✓'); toast('雲端存檔下載完成');
-    } catch (err) { cloudStatus(`雲端後端尚未完成（${err.message}），繼續使用本機存檔。`); }
+    } catch (err) { cloudStatus('雲端同步即將開放，繼續使用本機存檔。'); }
   };
   $('exportBtn').onclick = () => {
     const blob = new Blob([JSON.stringify(S, null, 2)], { type: 'application/json' });
