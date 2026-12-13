@@ -12,7 +12,7 @@
 
 ## 安裝方式
 
-1. 執行 `Ah-yoo-Game-Setup-1.0.0.exe`。
+1. 執行 `Ah-yoo-Game-Setup-1.1.0.exe`。
 2. 選擇安裝範圍（目前使用者 / 所有使用者）。
 3. **選擇安裝路徑**（可改到任意資料夾）。
 4. **選擇版本**：
@@ -51,11 +51,11 @@
 Google 綁定需要你自己的 OAuth Client ID（免費）：
 
 1. 到 [Google Cloud Console](https://console.cloud.google.com/) 建立專案。
-2. 「API 和服務 → OAuth 同意畫面」填基本資料（外部、測試使用者加自己的信箱即可先用）。
-3. 「API 和服務 → 憑證 → 建立憑證 → OAuth 用戶端 ID」：
-   - EXE 版：應用程式類型選「**桌面應用程式**」。
-   - 網頁版：選「網頁應用程式」，並把網頁版的網址（例如 `https://你的網域/index.html`）加入「已授權的重新導向 URI」；本機測試可用 `http://localhost:埠號/index.html`。
-4. 複製 Client ID，貼到啟動器「設定 → Google OAuth Client ID」按儲存（存在本機），或寫進 `src/renderer/config.js` 的 `googleClientId` 再重新打包。
+2. 在 Google Auth Platform 填基本資料，目標對象選「外部」。啟動器只要求 `openid`、`email`、`profile` 基本資料；正式公開前再完成品牌設定並發布應用程式。
+3. 在「用戶端 → 建立用戶端」分別建立兩個 OAuth 用戶端：
+   - EXE 版：應用程式類型選「**電腦版應用程式**」。
+   - 網頁版：選「**網頁應用程式**」，並把網站來源與網頁版完整網址（例如 `https://你的網域/index.html`）分別加入「已授權的 JavaScript 來源」與「已授權的重新導向 URI」；本機測試可用 `http://localhost:埠號/index.html`。
+4. 把兩個 Client ID 分別寫進 `src/renderer/config.js` 的 `googleDesktopClientId` 與 `googleWebClientId` 再重新打包；也可以在啟動器「設定 → Google OAuth Client ID」貼上目前版本對應的 ID，存在本機。Client Secret 不要放進啟動器、網站前端或 GitHub。
 5. 按「綁定 Google 帳號」，在瀏覽器完成授權即可。
 
 ## 開發指令
@@ -82,7 +82,7 @@ build/icon.ico         安裝包圖示
 ## 新手教學：怎麼用（一步一步）
 
 ### 我是玩家，怎麼安裝和玩？
-1. 下載 `Ah-yoo-Game-Setup-1.0.0.exe`，點兩下執行。
+1. 下載 `Ah-yoo-Game-Setup-1.1.0.exe`，點兩下執行。
 2. 如果 Windows 跳出藍色警告「Windows 已保護您的電腦」，按「其他資訊」→「仍要執行」（這是因為沒有買程式碼簽章證書，不是病毒）。
 3. 安裝精靈依序選：安裝範圍 → **安裝路徑**（可以改到 D 槽等任意資料夾）→ **EXE 版或網頁版**（不確定就選 EXE 版）→ 安裝。
 4. 打開桌面上的「Ah yoo~ Game」，第一次先按「註冊新帳號」，自己取一個使用者名稱和密碼（這是存在你電腦裡的本地帳號，不用信箱、不用錢）。

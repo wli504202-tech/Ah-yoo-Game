@@ -55,7 +55,7 @@
 <!-- ===== 遊戲介面 ===== -->
 <main id="appView" hidden>
   <header class="topbar">
-    <div class="brand"><span class="logo">✦</span> Ah yoo~ <em>Game</em><span class="ver" id="verBadge">v1.0.0</span></div>
+    <div class="brand"><span class="logo">✦</span> Ah yoo~ <em>Game</em><span class="ver" id="verBadge">v1.1.0</span></div>
     <nav class="top-actions">
       <button id="checkUpdateBtn" class="btn-ghost" type="button">⟳ 檢查更新</button>
       <button id="settingsBtn" class="btn-ghost" type="button">⚙ 設定</button>
@@ -109,7 +109,7 @@
     </div>
     <div class="setting-card">
       <h4>版本更新</h4>
-      <p>目前版本 <strong id="currentVersion">1.0.0</strong>。發布 GitHub Release 或在倉庫放 version.json 後，啟動器會自動彈出更新視窗。</p>
+      <p>目前版本 <strong id="currentVersion">1.1.0</strong>。發布 GitHub Release 或在倉庫放 version.json 後，啟動器會自動彈出更新視窗。</p>
       <div class="row">
         <button id="checkUpdateBtn2" class="btn-primary inline" type="button">檢查更新</button>
         <button id="previewUpdateBtn" class="btn-ghost" type="button">預覽更新彈窗</button>
@@ -124,8 +124,8 @@
   <div class="modal-card update-card">
     <div class="update-icon">🚀</div>
     <span class="badge">NEW VERSION</span>
-    <h3>有新版本可以下載！</h3>
-    <p class="update-ver"><span id="updFrom">v1.0.0</span> → <strong id="updTo">v1.0.1</strong></p>
+    <h3 id="updTitle">Ah yoo~ Game Launcher v1.1</h3>
+    <p class="update-ver"><span id="updFrom">v1.0.0</span> → <strong id="updTo">v1.1</strong></p>
     <p id="updNotes" class="update-notes"></p>
     <div class="modal-btns">
       <button id="updLater" class="btn-ghost" type="button">以後再說</button>

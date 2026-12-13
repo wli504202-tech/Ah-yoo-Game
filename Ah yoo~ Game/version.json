@@ -1,5 +1,5 @@
 {
-  "version": "1.0.0",
-  "downloadUrl": "",
-  "notes": "Ah yoo~ Game 啟動器 v1.0.0：登入系統、遊戲介面、GitHub 更新彈窗、Google 帳號綁定按鈕。"
+  "version": "1.1.0",
+  "downloadUrl": "https://github.com/wli504202-tech/Ah-yoo-Game/releases/download/v1.1.0/Ah-yoo-Game-Setup-1.1.0.exe",
+  "notes": "● 本次新增了 Google 帳號綁定"
 }

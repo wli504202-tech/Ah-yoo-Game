@@ -137,8 +137,11 @@ async function checkForUpdate(manual) {
 }
 function showUpdate(info) {
   pendingUpdate = info;
+  const version = String(info.version).replace(/^v/, '');
+  const displayVersion = version.replace(/\.0$/, '');
+  $('updTitle').textContent = `Ah yoo~ Game Launcher v${displayVersion}`;
   $('updFrom').textContent = 'v' + CFG.appVersion;
-  $('updTo').textContent = 'v' + String(info.version).replace(/^v/, '');
+  $('updTo').textContent = 'v' + displayVersion;
   $('updNotes').textContent = info.notes || '新版本帶來了更好的體驗，建議立即更新！';
   $('updateModal').hidden = false;
 }
@@ -149,10 +152,14 @@ $('updNow').onclick = () => {
 };
 $('checkUpdateBtn').onclick = () => checkForUpdate(true);
 $('checkUpdateBtn2').onclick = () => checkForUpdate(true);
-$('previewUpdateBtn').onclick = () => showUpdate({ version: '1.0.1', notes: '（預覽）這是更新彈窗的樣子。\n正式發布新版本後，玩家會看到你寫的更新內容。', downloadUrl: `https://github.com/${CFG.githubOwner}/${CFG.githubRepo}/releases` });
+$('previewUpdateBtn').onclick = () => showUpdate({ version: CFG.appVersion, notes: '● 本次新增了 Google 帳號綁定', downloadUrl: `https://github.com/${CFG.githubOwner}/${CFG.githubRepo}/releases` });
 
 /* ---------- Google 綁定 ---------- */
-const getClientId = () => localStorage.getItem('ahyoo_google_client_id') || CFG.googleClientId || '';
+const clientIdStorageKey = window.ahyooNative ? 'ahyoo_google_desktop_client_id' : 'ahyoo_google_web_client_id';
+const configuredClientId = () => window.ahyooNative
+  ? (CFG.googleDesktopClientId || CFG.googleClientId || '')
+  : (CFG.googleWebClientId || '');
+const getClientId = () => localStorage.getItem(clientIdStorageKey) || configuredClientId();
 function renderGoogle() {
   const g = currentUser ? loadUsers()[currentUser]?.google : null;
   $('googleStatus').textContent = g ? 'Google：' + g.email : '尚未綁定 Google';
@@ -195,12 +202,12 @@ async function handleGoogleRedirect() {
 $('googleBindBtn').onclick = bindGoogle;
 $('googleLoginBtn').onclick = bindGoogle;
 $('googleUnbind').onclick = () => { const users = loadUsers(); if (users[currentUser]) users[currentUser].google = null; saveUsers(users); renderGoogle(); toast('已解除 Google 綁定'); };
-$('saveClientId').onclick = () => { localStorage.setItem('ahyoo_google_client_id', $('clientIdInput').value.trim()); toast('✅ Client ID 已儲存到本機'); };
+$('saveClientId').onclick = () => { localStorage.setItem(clientIdStorageKey, $('clientIdInput').value.trim()); toast('✅ Client ID 已儲存到本機'); };
 $('googleModalClose').onclick = () => $('googleModal').hidden = true;
 $('googleModalSave').onclick = () => {
   const v = $('clientIdModalInput').value.trim();
   if (!v) return toast('請先貼上 Client ID');
-  localStorage.setItem('ahyoo_google_client_id', v); $('clientIdInput').value = v; $('googleModal').hidden = true; bindGoogle();
+  localStorage.setItem(clientIdStorageKey, v); $('clientIdInput').value = v; $('googleModal').hidden = true; bindGoogle();
 };
 $('settingsBtn').onclick = () => { const p = $('settingsPanel'); p.hidden = !p.hidden; if (!p.hidden) p.scrollIntoView({ behavior: 'smooth' }); };
 
