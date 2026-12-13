@@ -27,7 +27,12 @@
       "include": "installer/installer.nsh",
       "oneClick": false,
       "perMachine": false,
-      "shortcutName": "Ah yoo~ Game"
+      "shortcutName": "Ah yoo~ Game",
+      "runAfterFinish": true,
+      "installerLanguages": [
+        "zh_TW"
+      ],
+      "language": "1028"
     },
     "productName": "Ah yoo Game",
     "win": {

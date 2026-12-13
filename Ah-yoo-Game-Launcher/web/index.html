@@ -199,11 +199,11 @@
     <div class="game-detail-info">
       <span class="status-pill">第一款遊戲 · 開發中</span>
       <h3>AI CITY — 智慧城市</h3>
-      <p>藍天白雲下，女生與男生坐在一起眺望高樓林立的智慧城市。這是阿柚的第一款遊戲，遊戲完成並上傳到 GitHub 後，這裡會出現下載或啟動按鈕。</p>
+      <p class="game-intro-placeholder">遊戲介紹先放在這裡，等你測試完版面後，再一起決定正式介紹怎麼寫。</p>
       <div class="game-meta-line"><span>狀態：製作中</span><span>平台：Windows</span></div>
       <div class="modal-btns">
         <button id="gameDetailClose" class="btn-ghost" type="button">關閉</button>
-        <button class="btn-primary inline" type="button" disabled>敬請期待</button>
+        <button class="btn-game-action" type="button" data-game-action="ai-city">下載遊戲</button>
       </div>
     </div>
   </div>
@@ -216,11 +216,11 @@
     <div class="game-detail-info">
       <span class="status-pill glitch-pill">第二款遊戲 · 開發中</span>
       <h3>GLITCH WORLD — 故障世界</h3>
-      <p>女生和男生都被故障感染，城市也在崩潰。男生快要掉下去時，女生勇敢地把手伸向下面，緊緊拉住他，要把他拉回來。</p>
+      <p class="game-intro-placeholder">遊戲介紹先放在這裡，等你測試完版面後，再一起決定正式介紹怎麼寫。</p>
       <div class="game-meta-line"><span>狀態：製作中</span><span>平台：Windows</span></div>
       <div class="modal-btns">
         <button id="glitchDetailClose" class="btn-ghost" type="button">關閉</button>
-        <button class="btn-primary inline" type="button" disabled>敬請期待</button>
+        <button class="btn-game-action" type="button" data-game-action="glitch-world">下載遊戲</button>
       </div>
     </div>
   </div>
@@ -233,11 +233,11 @@
     <div class="game-detail-info">
       <span class="status-pill dream-pill">第三款遊戲 · 開發中</span>
       <h3>DREAM HOTEL — 夢境旅館</h3>
-      <p>女生和男生一起在夢境旅館內工作：整理櫃檯、準備客房、推著行李車迎接每一位客人。遊戲完成並上傳到 GitHub 後，這裡會出現下載或啟動按鈕。</p>
+      <p class="game-intro-placeholder">遊戲介紹先放在這裡，等你測試完版面後，再一起決定正式介紹怎麼寫。</p>
       <div class="game-meta-line"><span>狀態：製作中</span><span>平台：Windows</span></div>
       <div class="modal-btns">
         <button id="dreamDetailClose" class="btn-ghost" type="button">關閉</button>
-        <button class="btn-primary inline" type="button" disabled>敬請期待</button>
+        <button class="btn-game-action" type="button" data-game-action="dream-hotel">下載遊戲</button>
       </div>
     </div>
   </div>
@@ -286,6 +286,14 @@
       <button id="googleModalClose" class="btn-ghost" type="button">取消</button>
       <button id="googleModalSave" class="btn-primary inline" type="button">儲存並登入</button>
     </div>
+  </div>
+</div>
+
+<div id="updateProgress" class="update-progress" hidden aria-live="polite">
+  <img id="updateProgressAvatar" alt="使用者頭像">
+  <div class="update-chat-bubble">
+    <strong id="updateProgressText">安裝更新檔案 0%...</strong>
+    <div class="update-progress-track"><i id="updateProgressFill"></i></div>
   </div>
 </div>
 

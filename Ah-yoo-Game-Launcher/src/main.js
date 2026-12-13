@@ -1,8 +1,9 @@
-const { app, BrowserWindow, ipcMain, shell, dialog, safeStorage } = require('electron');
+const { app, BrowserWindow, ipcMain, shell, safeStorage } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const http = require('http');
 const crypto = require('crypto');
+const { spawn } = require('child_process');
 
 let win;
 function createWindow() {
@@ -23,27 +24,170 @@ app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) creat
 ipcMain.handle('app:version', () => app.getVersion());
 ipcMain.handle('shell:open', (_e, url) => { if (/^https:\/\//.test(url)) shell.openExternal(url); });
 
-// 下載更新 / 遊戲檔到「下載」資料夾，回報進度，下載完詢問是否開啟
-ipcMain.handle('download:start', async (_e, { url, filename }) => {
-  if (!/^https:\/\//.test(url)) throw new Error('只允許 https 下載');
-  const safe = (filename || 'download').replace(/[\\/:*?"<>|]/g, '_');
-  const dest = path.join(app.getPath('downloads'), safe);
+/* ---------- 下載、安裝與啟動 ----------
+   所有下載都放在啟動器專案資料夾的 download/ 裡：
+   - 啟動器更新：download/Ah-yoo-Game-Setup-x.x.x.exe
+   - 遊戲：download/<game-id>/<遊戲安裝檔>
+   遊戲本體還在開發中時，介面與狀態邏輯先完成；之後只要 GitHub
+   出現對應遊戲檔，就能沿用這套下載、安裝與啟動流程。 */
+function projectDir() {
+  return app.isPackaged ? path.dirname(process.execPath) : path.join(__dirname, '..');
+}
+function downloadDir() {
+  const dir = path.join(projectDir(), 'download');
+  fs.mkdirSync(dir, { recursive: true });
+  return dir;
+}
+function safeSegment(value, fallback = 'download') {
+  const safe = String(value || fallback).replace(/[\\/:*?"<>|]/g, '_').trim();
+  return safe && safe !== '.' && safe !== '..' ? safe : fallback;
+}
+function gameDir(gameId) {
+  const dir = path.join(downloadDir(), safeSegment(gameId, 'game'));
+  fs.mkdirSync(dir, { recursive: true });
+  return dir;
+}
+function gameStateFile() { return path.join(downloadDir(), 'game-state.json'); }
+function loadGameStates() {
+  try { return JSON.parse(fs.readFileSync(gameStateFile(), 'utf8')); } catch (_) { return {}; }
+}
+function saveGameState(gameId, state) {
+  const states = loadGameStates();
+  states[gameId] = { ...(states[gameId] || {}), ...state, updatedAt: Date.now() };
+  fs.writeFileSync(gameStateFile(), JSON.stringify(states, null, 2));
+  return states[gameId];
+}
+function findExecutable(dir, depth = 0) {
+  if (!dir || depth > 4 || !fs.existsSync(dir)) return '';
+  const entries = fs.readdirSync(dir, { withFileTypes: true });
+  const exes = entries
+    .filter((e) => e.isFile() && /\.exe$/i.test(e.name) && !/unins|setup|install/i.test(e.name))
+    .map((e) => path.join(dir, e.name))
+    .sort((a, b) => fs.statSync(b).size - fs.statSync(a).size);
+  if (exes.length) return exes[0];
+  for (const entry of entries.filter((e) => e.isDirectory())) {
+    const found = findExecutable(path.join(dir, entry.name), depth + 1);
+    if (found) return found;
+  }
+  return '';
+}
+function getGameState(gameId) {
+  const id = safeSegment(gameId, 'game');
+  const saved = loadGameStates()[id] || {};
+  const dir = gameDir(id);
+  let executablePath = saved.executablePath && fs.existsSync(saved.executablePath)
+    ? saved.executablePath
+    : findExecutable(dir);
+  const packagePath = saved.packagePath && fs.existsSync(saved.packagePath) ? saved.packagePath : '';
+  if (!executablePath && packagePath && /\.exe$/i.test(packagePath) && saved.status === 'installed') {
+    executablePath = packagePath;
+  }
+  const status = executablePath || saved.status === 'installed'
+    ? 'installed'
+    : packagePath ? 'downloaded' : 'not-downloaded';
+  return { gameId: id, status, installed: status === 'installed', packagePath, executablePath, downloadDir: dir };
+}
+function sendDownloadProgress(payload) {
+  win?.webContents.send('download:progress', payload);
+}
+function runAndWait(file, args = []) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(file, args, { cwd: path.dirname(file), stdio: 'ignore', windowsHide: false });
+    child.once('error', reject);
+    child.once('exit', (code) => resolve(code ?? 0));
+  });
+}
+async function installDownloadedFile(file, gameId) {
+  const ext = path.extname(file).toLowerCase();
+  if (ext === '.zip') {
+    const target = path.join(gameDir(gameId), 'installed');
+    fs.mkdirSync(target, { recursive: true });
+    if (process.platform === 'win32') {
+      const ps = `Expand-Archive -LiteralPath '${file.replace(/'/g, "''")}' -DestinationPath '${target.replace(/'/g, "''")}' -Force`;
+      await runAndWait('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', ps]);
+    }
+    return findExecutable(target);
+  }
+  if (ext === '.exe' || ext === '.msi') {
+    await runAndWait(file);
+    return findExecutable(gameDir(gameId));
+  }
+  const error = await shell.openPath(file);
+  if (error) throw new Error(error);
+  return '';
+}
+
+ipcMain.handle('game:state', (_e, { gameId } = {}) => getGameState(gameId));
+ipcMain.handle('game:launch', async (_e, { gameId } = {}) => {
+  const state = getGameState(gameId);
+  const target = state.executablePath || state.packagePath;
+  if (!target || !fs.existsSync(target)) throw new Error('還找不到已安裝的遊戲檔案，請先下載遊戲');
+  const child = spawn(target, [], { cwd: path.dirname(target), detached: true, stdio: 'ignore', windowsHide: false });
+  child.unref();
+  return { launched: true, path: target };
+});
+
+ipcMain.handle('download:start', async (_e, options = {}) => {
+  const { url, filename, kind = 'game', gameId = 'game', autoInstall = true } = options;
+  if (!/^https:\/\//.test(url || '')) throw new Error('只允許 https 下載');
+  const safe = safeSegment(filename, kind === 'update' ? 'Ah-yoo-Game-Setup.exe' : 'download');
+  const destDir = kind === 'game' ? gameDir(gameId) : downloadDir();
+  const dest = path.join(destDir, safe);
+  const part = dest + '.part';
+  const baseProgress = { kind, gameId, filename: safe, phase: 'downloading' };
+  sendDownloadProgress({ ...baseProgress, done: 0, total: 0, percent: 0 });
+
   const res = await fetch(url, { redirect: 'follow' });
-  if (!res.ok) throw new Error('下載失敗 HTTP ' + res.status);
+  if (!res.ok || !res.body) throw new Error('下載失敗 HTTP ' + res.status);
   const total = Number(res.headers.get('content-length') || 0);
   let done = 0;
-  const out = fs.createWriteStream(dest);
-  for await (const chunk of res.body) {
-    done += chunk.length; out.write(chunk);
-    win?.webContents.send('download:progress', { done, total, percent: total ? Math.round(done / total * 100) : -1 });
+  const out = fs.createWriteStream(part);
+  try {
+    for await (const chunk of res.body) {
+      done += chunk.length;
+      if (!out.write(chunk)) await new Promise((resolve) => out.once('drain', resolve));
+      sendDownloadProgress({
+        ...baseProgress,
+        done,
+        total,
+        percent: total ? Math.min(100, Math.round(done / total * 100)) : -1,
+      });
+    }
+    await new Promise((resolve, reject) => out.end((err) => err ? reject(err) : resolve()));
+    fs.renameSync(part, dest);
+  } catch (err) {
+    out.destroy();
+    try { fs.unlinkSync(part); } catch (_) {}
+    throw err;
   }
-  await new Promise((r) => out.end(r));
-  const { response } = await dialog.showMessageBox(win, {
-    type: 'info', title: '下載完成', message: `${safe} 已下載完成`,
-    detail: dest, buttons: ['立即開啟 / 安裝', '稍後'], defaultId: 0,
-  });
-  if (response === 0) await shell.openPath(dest);
-  return dest;
+
+  sendDownloadProgress({ ...baseProgress, done, total: total || done, percent: 100, phase: autoInstall ? 'installing' : 'downloaded' });
+
+  if (kind === 'update') {
+    if (autoInstall) {
+      const child = spawn(dest, [], { cwd: path.dirname(dest), detached: true, stdio: 'ignore', windowsHide: false });
+      child.unref();
+      // 先讓安裝程式啟動，再關閉目前啟動器，避免檔案被占用。
+      setTimeout(() => app.quit(), 900);
+    }
+    return { path: dest, status: autoInstall ? 'installing' : 'downloaded', downloadDir: downloadDir() };
+  }
+
+  if (kind === 'game') {
+    saveGameState(gameId, { status: 'downloaded', packagePath: dest, executablePath: '' });
+    let executablePath = '';
+    if (autoInstall) executablePath = await installDownloadedFile(dest, gameId);
+    const state = saveGameState(gameId, {
+      status: autoInstall ? 'installed' : 'downloaded',
+      packagePath: dest,
+      executablePath,
+      installedAt: autoInstall ? Date.now() : undefined,
+    });
+    sendDownloadProgress({ ...baseProgress, done, total: total || done, percent: 100, phase: autoInstall ? 'installed' : 'downloaded' });
+    return { path: dest, ...getGameState(gameId), savedStatus: state.status };
+  }
+
+  return { path: dest, status: 'downloaded', downloadDir: downloadDir() };
 });
 
 /* ---------- Google 安全儲存 ----------
