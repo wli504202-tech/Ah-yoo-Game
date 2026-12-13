@@ -1,5 +1,5 @@
 {
-  "version": "1.2.0",
-  "downloadUrl": "https://github.com/wli504202-tech/Ah-yoo-Game/releases/download/v1.2.0/Ah-yoo-Game-Setup-1.2.0.exe",
-  "notes": "● 修復登入後進不了主頁\n● 修復 Google 綁定\n● 主頁改成側邊欄與遊戲列表\n● 新增 AI CITY、GLITCH WORLD 與 DREAM HOTEL 三款遊戲\n● 下載改存專案 download 資料夾並自動安裝\n● 更新時左下角顯示頭像聊天框進度"
+  "version": "1.4.2",
+  "downloadUrl": "https://github.com/wli504202-tech/Ah-yoo-Game/releases/download/v1.4.2/Ah-yoo-Game-Setup-1.4.2.exe",
+  "notes": "● 快照版（Pre-release），測試中\n● 修復更新安裝檔放在 download 被占用：改下載到 Windows 下載資料夾，自動更新安裝後自動刪除安裝檔\n● AI CITY 有 ZIP 優先 ZIP，沒有時 EXE 自動安裝到 download/ai-city/installed，不再沿用 D:\\AI CITY\n● 遊戲更新會下載新檔案自動安裝，不使用舊檔案，也不用手動刪除"
 }
