@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI CITY — 智慧城市</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<!-- 載入畫面：商業帝國圖 + 真實進度條（蓋住圖上畫死的 72%）+ 右下轉圈 -->
+<div id="loading">
+  <div class="loading-bg"></div>
+  <div class="loading-shade"></div>
+  <div class="loading-bottom">
+    <div class="loading-status"><span id="loadingText">啟動遊戲中...</span><span id="loadingPct">0%</span></div>
+    <div class="loading-bar"><div id="loadingFill"></div></div>
+    <div class="loading-sub">AI CITY · 智慧城市 — 商業帝國載入中 · 請稍候...</div>
+  </div>
+  <div class="loading-spinner" aria-label="載入中"></div>
+</div>
+
+<!-- 登入（未經啟動器啟動、抓不到帳號 ID 時顯示） -->
+<div id="loginView" hidden>
+  <div class="login-card">
+    <img class="login-icon" src="assets/icon.png" alt="">
+    <h1>AI CITY <span>— 智慧城市</span></h1>
+    <p class="login-sub">沒有抓到啟動器帳號，請先登入再進入城市。<br>從 Ah yoo~ Game 啟動器開啟時會自動帶入你的帳號。</p>
+    <div class="tabs"><button id="tabLogin" class="active">本地登入</button><button id="tabRegister">註冊新帳號</button></div>
+    <label>使用者名稱<input id="loginName" maxlength="24" autocomplete="username" placeholder="2–24 個字元"></label>
+    <label>密碼<input id="loginPw" type="password" autocomplete="current-password" placeholder="至少 6 個字元"></label>
+    <p id="loginError" class="error" hidden></p>
+    <button id="loginSubmit" class="btn primary big">登入並進入城市</button>
+    <div class="or">或</div>
+    <button id="googleBtn" class="btn google big"><span class="g">G</span> 使用 Google 帳號登入</button>
+    <p class="login-note">Google 登入會開啟 Ah yoo~ 網站，可使用網站已登入的帳號或改用其他 Google 帳號，完成後自動回到遊戲。</p>
+  </div>
+</div>
+
+<!-- 首頁 -->
+<div id="homeView" hidden>
+  <div class="home-bg"></div>
+  <div class="home-panel">
+    <div class="home-account">
+      <img id="homeAvatar" alt="">
+      <div><div id="homeName">玩家</div><div id="homeId" class="muted">ID：—</div></div>
+      <span id="homeProvider" class="chip">本地帳號</span>
+    </div>
+    <h1 class="home-title">AI CITY</h1>
+    <div class="home-subtitle">智 慧 城 市 · 商 業 帝 國</div>
+    <p class="home-desc">從一塊空地開始，建設住宅、商業與工業，照顧居民的生活，<br>把小鎮經營成閃閃發光的智慧城市。</p>
+    <div class="home-actions">
+      <button id="continueBtn" class="btn primary big">繼續遊戲</button>
+      <button id="newGameBtn" class="btn big">新遊戲</button>
+      <button id="homeSavesBtn" class="btn big">存檔管理</button>
+      <button id="homeSettingsBtn" class="btn big">設定</button>
+    </div>
+    <div class="home-worlds">
+      <div class="muted">前往其他城市 / 世界</div>
+      <div id="worldList"></div>
+    </div>
+    <div class="home-foot muted">AI CITY v<span id="homeVersion">1.0.0</span> · Ah yoo~ Game</div>
+  </div>
+</div>
+
+<!-- 遊戲主畫面 -->
+<div id="gameView" hidden>
+  <canvas id="cityCanvas"></canvas>
+
+  <header id="topBar">
+    <div class="brand"><img src="assets/icon.png" alt=""><div><b>AI CITY</b><span id="cityNameLabel">智慧城市</span></div></div>
+    <div class="resources" id="resourceBar"></div>
+    <div class="top-right">
+      <div id="clockBox"><span id="dateLabel">第 1 年 · 1 月 1 日</span><span id="weatherLabel">晴天</span></div>
+      <div class="speed-btns">
+        <button data-speed="0" title="暫停">❚❚</button><button data-speed="1" class="active" title="正常速度">▶</button><button data-speed="3" title="快速">▶▶</button>
+      </div>
+      <button id="accountChip" title="帳號"><img id="chipAvatar" alt=""><span><b id="chipName">玩家</b><small id="chipId">ID：—</small></span></button>
+      <button id="menuBtn" class="btn small">選單</button>
+    </div>
+  </header>
+
+  <nav id="buildBar">
+    <div id="buildCats"></div>
+    <div id="buildItems"></div>
+    <div id="toolHint">拖曳移動地圖 · 滾輪縮放 · 點建築查看資訊</div>
+  </nav>
+
+  <aside id="sidePanel" hidden>
+    <div class="side-head"><h2 id="sideTitle">面板</h2><button id="sideClose">✕</button></div>
+    <div id="sideBody"></div>
+  </aside>
+
+  <div id="sideTabs">
+    <button data-panel="quests">任務</button>
+    <button data-panel="tech">科技</button>
+    <button data-panel="residents">居民</button>
+    <button data-panel="city">城市</button>
+    <button data-panel="achievements">成就</button>
+    <button data-panel="saves">存檔</button>
+    <button data-panel="settings">設定</button>
+  </div>
+
+  <div id="infoPanel" hidden></div>
+  <canvas id="minimap" width="168" height="168" title="小地圖（點擊移動視角）"></canvas>
+  <div id="toast"></div>
+</div>
+
+<!-- 通用彈窗 -->
+<div id="modal" hidden><div class="modal-card"><h2 id="modalTitle"></h2><div id="modalBody"></div><div id="modalActions"></div></div></div>
+
+<script src="game.js"></script>
+</body>
+</html>

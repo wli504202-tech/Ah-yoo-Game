@@ -1,0 +1,1133 @@
+'use strict';
+/* AI CITY — 智慧城市 v1.0.0
+   城市建設 / 經營模擬 / 資源管理 / 居民生活模擬。
+   帳號：優先抓 Ah yoo~ Game 啟動器帶入的帳號（名稱、頭像、ID）；
+   抓不到時顯示遊戲自己的登入 UI（本地帳號 / Google 綁定）。
+   存檔：IndexedDB（依帳號分開）+ LocalStorage 輕量設定；可匯出/匯入 JSON；
+   Google 帳號可嘗試雲端同步（網站後端完成前會自動退回本機存檔）。 */
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const fmt = (n) => Math.round(n).toLocaleString('zh-Hant');
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const DEFAULT_AVATAR = 'assets/icon.png';
+const CLOUD_API = 'https://ahyoo-gamer-v3.pages.dev/api/aicity';
+
+/* ---------------- 建築目錄 ----------------
+   power/water 正數=產出、負數=消耗；pop=住宅容量；jobs=工作名額；
+   happy=對周圍幸福度影響；pollution=污染；tax=每月額外稅收基數 */
+const CATALOG = {
+  road:      { name:'道路', cat:'交通', ico:'🛣️', cost:60, upkeep:1, color:'#39415a', h:0, desc:'連接建築、疏通交通。建築旁邊有道路，居民才方便通勤與消費。' },
+  house:     { name:'住宅小屋', cat:'住宅', ico:'🏠', cost:800, upkeep:8, power:-2, water:-2, pop:24, color:'#f2b879', roof:'#c96f4a', h:26, desc:'溫馨的小家庭住宅，城市人口的起點。' },
+  apartment: { name:'公寓大樓', cat:'住宅', ico:'🏢', cost:2600, upkeep:30, power:-8, water:-7, pop:120, color:'#9fc3ee', roof:'#4a6fa5', h:74, unlock:{pop:150}, desc:'容納更多居民，需要穩定的電力與供水。' },
+  villa:     { name:'高級別墅', cat:'住宅', ico:'🏡', cost:5200, upkeep:60, power:-6, water:-6, pop:40, happy:6, color:'#f6e3c5', roof:'#8a5a44', h:34, unlock:{level:4}, desc:'高級住宅區的代表，住戶稅收高、對環境要求也高。' },
+  shop:      { name:'商店', cat:'商業', ico:'🏪', cost:1200, upkeep:18, power:-4, water:-2, jobs:18, tax:220, color:'#ffd28a', roof:'#e08a3c', h:30, desc:'滿足居民購物需求，帶來稅收與就業。' },
+  mall:      { name:'購物中心', cat:'商業', ico:'🛍️', cost:6800, upkeep:120, power:-22, water:-12, jobs:90, tax:1500, happy:4, color:'#f7b6d9', roof:'#b85c9e', h:52, unlock:{pop:600}, desc:'商業街的核心，假日人潮滿滿。' },
+  office:    { name:'辦公大樓', cat:'商業', ico:'🏙️', cost:5400, upkeep:90, power:-20, water:-8, jobs:140, tax:1200, color:'#8fd8f2', roof:'#2f7ea8', h:110, unlock:{pop:400}, desc:'白領工作地，稅收高但耗電也高。' },
+  bank:      { name:'金融中心', cat:'商業', ico:'🏦', cost:12000, upkeep:200, power:-26, water:-10, jobs:180, tax:3400, color:'#ffe9a3', roof:'#c9a227', h:128, unlock:{level:5}, desc:'金融中心解鎖後的核心建築，城市財富的象徵。' },
+  hotel:     { name:'觀光旅館', cat:'商業', ico:'🏨', cost:7600, upkeep:130, power:-18, water:-14, jobs:80, tax:1700, happy:3, color:'#ffc4a3', roof:'#c96a4a', h:84, unlock:{level:4}, desc:'接待觀光客，城市評價越高收入越好。' },
+  factory:   { name:'工廠', cat:'工業', ico:'🏭', cost:3000, upkeep:55, power:-18, water:-10, jobs:110, tax:800, pollution:14, color:'#c9b8a3', roof:'#7a6a58', h:48, desc:'提供大量就業與稅收，但會製造污染，別蓋在住宅旁。' },
+  warehouse: { name:'物流倉庫', cat:'工業', ico:'📦', cost:2200, upkeep:36, power:-8, water:-3, jobs:55, tax:420, pollution:4, color:'#b8c9a3', roof:'#6a7a58', h:36, unlock:{pop:250}, desc:'支援商業與工業的物流節點。' },
+  techlab:   { name:'科技實驗室', cat:'科技', ico:'🔬', cost:9000, upkeep:170, power:-30, water:-10, jobs:120, tax:1500, research:6, color:'#b8a9f2', roof:'#6a4ac9', h:88, unlock:{level:3}, desc:'產出研究點數，推動科技樹；污染低、稅收高。' },
+  space:     { name:'太空科技中心', cat:'科技', ico:'🚀', cost:30000, upkeep:500, power:-60, water:-20, jobs:220, tax:4200, research:16, happy:8, color:'#d9e6ff', roof:'#3a4a8a', h:140, unlock:{level:7}, desc:'太空科技區的地標，整座城市的驕傲。' },
+  park:      { name:'公園', cat:'公共', ico:'🌳', cost:700, upkeep:10, water:-3, happy:9, pollution:-8, color:'#7ecb7e', h:8, desc:'提升周圍幸福度並吸收污染，居民散步聊天的地方。' },
+  plaza:     { name:'中央廣場', cat:'公共', ico:'⛲', cost:1800, upkeep:26, power:-3, water:-5, happy:12, color:'#e8dcc0', h:10, unlock:{pop:200}, desc:'城市的心臟，活動與市集都在這裡舉行。' },
+  school:    { name:'學校', cat:'公共', ico:'🏫', cost:2400, upkeep:45, power:-6, water:-5, jobs:35, happy:5, research:2, color:'#f2d38a', roof:'#c98a3c', h:40, desc:'教育讓居民更幸福，也培養未來的人才。' },
+  hospital:  { name:'醫院', cat:'公共', ico:'🏥', cost:5200, upkeep:110, power:-16, water:-12, jobs:90, happy:8, color:'#ffffff', roof:'#d95f6a', h:66, unlock:{pop:500}, desc:'守護居民健康，熱浪與疾病事件時特別重要。' },
+  police:    { name:'警察局', cat:'公共', ico:'🚓', cost:2600, upkeep:55, power:-5, water:-3, jobs:40, happy:5, color:'#a3b8e8', roof:'#3a4a8a', h:42, unlock:{pop:300}, desc:'維持治安，人口越多越需要。' },
+  fire:      { name:'消防局', cat:'公共', ico:'🚒', cost:2600, upkeep:55, power:-5, water:-6, jobs:40, happy:5, color:'#f2a3a3', roof:'#b83a3a', h:42, unlock:{pop:300}, desc:'火災與災害時的第一線守護者。' },
+  solar:     { name:'太陽能電廠', cat:'能源', ico:'☀️', cost:3400, upkeep:40, power:90, color:'#7ab8f2', roof:'#2f6fc9', h:18, desc:'乾淨的電力來源，晴天效率最好。' },
+  wind:      { name:'風力發電機', cat:'能源', ico:'🌬️', cost:2800, upkeep:34, power:70, happy:1, color:'#e8f2ff', roof:'#9db4dd', h:86, unlock:{pop:200}, desc:'轉動的白色風車，城市天際線的一部分。' },
+  coal:      { name:'火力發電廠', cat:'能源', ico:'⚡', cost:4200, upkeep:80, power:220, water:-16, pollution:22, color:'#a89a8a', roof:'#5a4f42', h:64, desc:'發電量大，但污染嚴重，居民會抗議。' },
+  water:     { name:'供水站', cat:'能源', ico:'💧', cost:2400, upkeep:38, power:-8, water:160, color:'#8fd0f2', roof:'#2f7ea8', h:44, desc:'把乾淨的水送到每戶人家。' },
+  station:   { name:'交通樞紐站', cat:'交通', ico:'🚉', cost:5600, upkeep:95, power:-14, water:-6, jobs:70, tax:700, happy:5, color:'#c5b8f2', roof:'#5a4a9e', h:56, unlock:{pop:700}, desc:'大幅改善交通，塞車問題迎刃而解。' },
+  port:      { name:'港口', cat:'交通', ico:'⚓', cost:14000, upkeep:260, power:-30, water:-10, jobs:200, tax:3600, pollution:10, color:'#a3d0e8', roof:'#2f6a8a', h:60, unlock:{level:6}, desc:'港口區的核心，貨物與財富從這裡進出。' },
+  airport:   { name:'機場航廈', cat:'交通', ico:'✈️', cost:22000, upkeep:420, power:-48, water:-18, jobs:260, tax:5200, pollution:16, happy:4, color:'#d9e6ff', roof:'#4a6fa5', h:58, unlock:{level:6}, desc:'連接世界的大門，觀光與商務一起起飛。' },
+};
+const CATS = ['住宅', '商業', '工業', '公共', '能源', '交通', '科技', '工具'];
+
+const TECHS = [
+  { id:'solar2', name:'高效太陽能', cost:3000, rp:20, desc:'太陽能與風力發電量 +40%' },
+  { id:'water2', name:'智慧水網', cost:2600, rp:16, desc:'供水站產出 +50%，全城用水 -15%' },
+  { id:'traffic', name:'智慧交通', cost:4200, rp:30, desc:'交通壅塞影響減半' },
+  { id:'green', name:'綠色城市', cost:3800, rp:28, desc:'污染影響 -40%，公園幸福度 +50%' },
+  { id:'tax', name:'數位稅務', cost:5000, rp:36, desc:'稅收 +25%' },
+  { id:'edu', name:'智慧教育', cost:4600, rp:34, desc:'學校與實驗室研究點數 +80%' },
+  { id:'build', name:'模組化建築', cost:6000, rp:44, desc:'建築成本 -20%，維護費 -15%' },
+  { id:'ai', name:'城市 AI 中樞', cost:12000, rp:90, desc:'全城幸福度 +8，稅收 +15%，研究 +30%' },
+  { id:'space2', name:'太空計畫', cost:20000, rp:150, desc:'解鎖太空科技中心的完整產能（研究與稅收 x2）' },
+];
+
+const STAGES = [
+  { name:'第一階段 · 建立第一座城市', goals:[['pop',80,'人口達到 80'],['buildings',12,'建築達到 12 棟'],['happy',55,'幸福度達到 55%']], reward:6000, unlock:'起始住宅區、商業街、小型工業區、中央公園' },
+  { name:'第二階段 · 人口成長', goals:[['pop',350,'人口達到 350'],['jobs',180,'工作名額達到 180'],['powerOk',1,'電力供應充足']], reward:10000, unlock:'公寓大樓、倉庫、風力發電' },
+  { name:'第三階段 · 商業與工業體系', goals:[['pop',800,'人口達到 800'],['tax',6000,'每月稅收達到 $6,000'],['happy',60,'幸福度達到 60%']], reward:18000, unlock:'科技園區（科技實驗室）、購物中心、醫院' },
+  { name:'第四階段 · 解決交通問題', goals:[['pop',1500,'人口達到 1,500'],['trafficOk',1,'交通順暢（壅塞低於 45%）'],['roads',40,'道路達到 40 格']], reward:26000, unlock:'交通樞紐站、高級住宅區、觀光旅館' },
+  { name:'第五階段 · 科技園區', goals:[['pop',2600,'人口達到 2,600'],['research',120,'累積研究點數 120'],['level',5,'城市等級達到 5']], reward:40000, unlock:'金融中心、娛樂中心' },
+  { name:'第六階段 · 大型智慧城市', goals:[['pop',4500,'人口達到 4,500'],['happy',72,'幸福度達到 72%'],['rating',4,'城市評價達到 4 星']], reward:80000, unlock:'港口、機場、太空科技區' },
+];
+
+const ACHIEVEMENTS = [
+  ['firstBuild','第一鏟土','建造第一棟建築'],['pop500','小鎮成形','人口達到 500'],['pop2000','繁華都市','人口達到 2,000'],
+  ['rich','商業帝國','資金達到 $200,000'],['happy80','幸福城市','幸福度達到 80%'],['green','綠意盎然','擁有 10 座公園'],
+  ['tech5','科技先鋒','完成 5 項科技研究'],['stage3','城市崛起','完成第三階段任務'],['stage6','智慧城市','完成第六階段任務'],
+  ['tower','摩天之城','擁有 8 棟高樓（辦公/金融/公寓）'],['event5','危機處理者','處理 5 次特殊事件'],['save','未雨綢繆','手動存檔一次'],
+];
+
+const WORLDS = [
+  { id:'main', name:'智慧城市', sub:'商業帝國的起點', theme:'city' },
+  { id:'port', name:'海港城市', sub:'港口與貿易之城', theme:'port' },
+  { id:'space', name:'太空城市', sub:'星空下的未來都市', theme:'space' },
+];
+
+const FIRST_NAMES = ['小柚','阿哲','小晴','子涵','宇軒','欣怡','俊傑','雅婷','志豪','佳穎','建宏','怡君','宗翰','詩涵','柏翰','心怡','冠廷','芷晴','承恩','若涵','奕辰','品妍','宥廷','思妤'];
+const LAST_NAMES = ['林','陳','黃','張','李','王','吳','劉','蔡','楊','許','鄭','謝','郭','洪'];
+const NEEDS = ['住宅','食物','娛樂','交通','醫療','教育','治安','綠地'];
+const SPEECH = {
+  住宅:['希望附近能多蓋一點房子，租金別太高。','我家窗外看得到公園，超幸福！','這區越來越熱鬧了。'],
+  食物:['下班想買點好吃的，商店再多一點就好了。','市場的新鮮食材讓我每天都很期待。','希望有夜市！'],
+  娛樂:['週末想去廣場走走、看表演。','城市有活動的時候最開心了。','希望多一點娛樂設施。'],
+  交通:['通勤順暢的話，我就不用提早一小時出門了。','新蓋的站點讓我上班快好多。','塞車真的很痛苦啊。'],
+  醫療:['醫院近一點，心裡比較踏實。','希望醫療資源再充足一點。','健康檢查不用排隊了，太好了。'],
+  教育:['孩子上學方便，是我最在意的事。','圖書館和學校讓這區很有氣質。','想再進修，城市有課程嗎？'],
+  治安:['晚上散步也覺得安心。','警察巡邏讓人放心。','希望街道再明亮一點。'],
+  綠地:['公園是我每天充電的地方。','多一點樹，空氣都變好了。','想在草地上野餐。'],
+};
+
+/* ---------------- 狀態 ---------------- */
+const GRID = 26;
+let account = null;
+let S = null;           // 存檔狀態
+let stats = null;       // 每 tick 重算的統計
+let speed = 1, tickCount = 0, selectedTool = null, selectedCell = null;
+let cam = { x: 0, y: 0, zoom: 1 };
+let hover = null, agents = [], clouds = [], rainDrops = [];
+let weather = { kind:'晴天', until: 0 };
+let activePanel = null;
+
+function emptyCity(theme) {
+  return { theme, grid: Array.from({ length: GRID }, () => Array(GRID).fill(null)), money: 60000, pop: 0, day: 1, month: 1, year: 1, hour: 8, stage: 0, sideQuest: null, techs: [], research: 0, researchTotal: 0, achievements: [], eventsHandled: 0, built: 0, taxRate: 10, residents: [], log: [] };
+}
+function newSave() {
+  const cities = {};
+  for (const w of WORLDS) cities[w.id] = emptyCity(w.theme);
+  seedCity(cities.main, 'city'); seedCity(cities.port, 'port'); seedCity(cities.space, 'space');
+  return { version: 1, accountId: account.id, currentWorld: 'main', cities, settings: { music: false, effects: true, autosave: true }, updatedAt: Date.now() };
+}
+function seedCity(c, theme) {
+  const put = (x, y, type, level = 1) => { if (c.grid[y] && c.grid[y][x] === null) c.grid[y][x] = { type, level }; };
+  const mid = 13;
+  for (let i = 6; i <= 19; i++) { put(i, mid, 'road'); put(mid, i, 'road'); }
+  put(10, 11, 'house'); put(11, 11, 'house'); put(15, 11, 'house'); put(16, 11, 'house');
+  put(10, 15, 'house'); put(15, 15, 'shop'); put(16, 15, 'shop');
+  put(11, 15, 'park'); put(15, 10, 'park');
+  put(9, 10, 'solar'); put(17, 10, 'water');
+  if (theme === 'port') { put(17, 16, 'warehouse'); put(9, 16, 'factory'); }
+  if (theme === 'space') { put(17, 16, 'techlab'); c.money = 90000; }
+  c.pop = 60;
+}
+const city = () => S.cities[S.currentWorld];
+
+/* ---------------- 存檔（IndexedDB 優先，LocalStorage 備援） ---------------- */
+const idb = {
+  db: null,
+  open() {
+    return new Promise((resolve) => {
+      if (!window.indexedDB) return resolve(null);
+      const req = indexedDB.open('ai-city', 1);
+      req.onupgradeneeded = () => req.result.createObjectStore('saves');
+      req.onsuccess = () => { idb.db = req.result; resolve(idb.db); };
+      req.onerror = () => resolve(null);
+    });
+  },
+  get(key) {
+    return new Promise((resolve) => {
+      if (!idb.db) { try { resolve(JSON.parse(localStorage.getItem('aicity:' + key) || 'null')); } catch (_) { resolve(null); } return; }
+      const tx = idb.db.transaction('saves').objectStore('saves').get(key);
+      tx.onsuccess = () => resolve(tx.result || null);
+      tx.onerror = () => resolve(null);
+    });
+  },
+  set(key, value) {
+    return new Promise((resolve) => {
+      try { localStorage.setItem('aicity:' + key, JSON.stringify(value)); } catch (_) { /* 容量不足時只靠 IndexedDB */ }
+      if (!idb.db) return resolve(false);
+      const tx = idb.db.transaction('saves', 'readwrite').objectStore('saves').put(value, key);
+      tx.onsuccess = () => resolve(true);
+      tx.onerror = () => resolve(false);
+    });
+  },
+};
+const saveKey = (slot) => `${account.provider}:${account.id}:slot${slot}`;
+async function persist(slot = 'auto') {
+  if (!S || !account) return;
+  S.updatedAt = Date.now();
+  await idb.set(saveKey(slot), JSON.parse(JSON.stringify(S)));
+}
+async function loadSlot(slot) { return idb.get(saveKey(slot)); }
+
+/* ---------------- 載入畫面 ---------------- */
+const LOAD_STEPS = ['啟動遊戲中...', '登入中...', '已抓取啟動器帳號...', '預先加載中...', '加載成功'];
+async function runLoading({ accountStep = '已抓取啟動器帳號...', work = null } = {}) {
+  const box = $('loading');
+  box.hidden = false;
+  requestAnimationFrame(() => box.classList.remove('done'));
+  const steps = LOAD_STEPS.map((s) => (s.startsWith('已抓取') ? accountStep : s));
+  for (let i = 0; i < steps.length; i++) {
+    $('loadingText').textContent = steps[i];
+    const pct = Math.round(((i + 1) / steps.length) * 100);
+    $('loadingFill').style.width = pct + '%';
+    $('loadingPct').textContent = pct + '%';
+    if (i === 2 && work) await work();
+    await new Promise((r) => setTimeout(r, i === steps.length - 1 ? 420 : 520));
+  }
+  box.classList.add('done');
+  setTimeout(() => { box.hidden = true; }, 650);
+}
+
+/* ---------------- 帳號 / 登入 ---------------- */
+function applyAccountUI() {
+  const avatar = account.avatar || DEFAULT_AVATAR;
+  for (const id of ['homeAvatar', 'chipAvatar']) { const img = $(id); img.src = avatar; img.onerror = () => { img.src = DEFAULT_AVATAR; }; }
+  $('homeName').textContent = account.name;
+  $('chipName').textContent = account.name;
+  $('homeId').textContent = 'ID：' + account.id;
+  $('chipId').textContent = 'ID：' + account.id;
+  $('homeProvider').textContent = account.provider === 'google' ? 'Google 帳號' : '本地帳號';
+}
+async function getLauncherAccount() {
+  try { if (window.aicityNative) return await window.aicityNative.launcherAccount(); } catch (_) { /* 往下走 */ }
+  // 網頁版備援：啟動器可用 ?ahyoo_account=<base64url> 帶入
+  try {
+    const v = new URLSearchParams(location.search).get('ahyoo_account');
+    if (v) {
+      const p = JSON.parse(atob(v.replace(/-/g, '+').replace(/_/g, '/')));
+      if (p && (p.id || p.sub)) return { id: String(p.id || p.sub), name: p.name || p.displayName || '玩家', avatar: p.avatar || p.picture || '', email: p.email || '', provider: p.provider === 'google' ? 'google' : 'local', source: 'launcher' };
+    }
+  } catch (_) { /* ignore */ }
+  return null;
+}
+let loginMode = 'login';
+function setupLogin() {
+  $('tabLogin').onclick = () => setLoginMode('login');
+  $('tabRegister').onclick = () => setLoginMode('register');
+  $('loginSubmit').onclick = submitLocalLogin;
+  $('loginPw').onkeydown = (e) => { if (e.key === 'Enter') submitLocalLogin(); };
+  $('googleBtn').onclick = async () => {
+    const btn = $('googleBtn'); btn.disabled = true; btn.textContent = '正在開啟 Google 登入...';
+    try {
+      if (!window.aicityNative) throw new Error('網頁版請從 Ah yoo~ Game 啟動器開啟，或使用本地帳號登入');
+      const acc = await window.aicityNative.googleAccount();
+      await enterWithAccount(acc, 'Google 登入成功...');
+    } catch (err) { showLoginError(err.message || String(err)); }
+    btn.disabled = false; btn.innerHTML = '<span class="g">G</span> 使用 Google 帳號登入';
+  };
+}
+function setLoginMode(m) {
+  loginMode = m;
+  $('tabLogin').classList.toggle('active', m === 'login');
+  $('tabRegister').classList.toggle('active', m === 'register');
+  $('loginSubmit').textContent = m === 'login' ? '登入並進入城市' : '註冊並進入城市';
+  $('loginError').hidden = true;
+}
+function showLoginError(msg) { const e = $('loginError'); e.textContent = msg; e.hidden = false; }
+async function submitLocalLogin() {
+  const name = $('loginName').value.trim(), pw = $('loginPw').value;
+  try {
+    let acc;
+    if (window.aicityNative) {
+      acc = await window.aicityNative.localAccount(loginMode, name, pw);
+    } else {
+      // 網頁版備援：帳號存在瀏覽器 LocalStorage（密碼雜湊）
+      if (name.length < 2 || name.length > 24) throw new Error('使用者名稱需為 2–24 個字元');
+      if (pw.length < 6) throw new Error('密碼至少需要 6 個字元');
+      const users = JSON.parse(localStorage.getItem('aicity_users') || '{}');
+      const hash = async (t) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)))].map((b) => b.toString(16).padStart(2, '0')).join('');
+      if (loginMode === 'register') {
+        if (users[name]) throw new Error('這個使用者名稱已經註冊過了，請直接登入');
+        const salt = Math.random().toString(16).slice(2);
+        users[name] = { salt, hash: await hash(salt + ':' + pw) };
+        localStorage.setItem('aicity_users', JSON.stringify(users));
+      } else {
+        const u = users[name];
+        if (!u) throw new Error('找不到這個帳號，請先註冊新帳號');
+        if (await hash(u.salt + ':' + pw) !== u.hash) throw new Error('密碼不正確，請再試一次');
+      }
+      acc = { id: 'local:' + name, name, avatar: '', email: '', provider: 'local', source: 'game-web' };
+    }
+    await enterWithAccount(acc, '本地帳號登入成功...');
+  } catch (err) { showLoginError(String(err.message || err).replace(/^Error invoking remote method '[^']+': Error: /, '')); }
+}
+async function enterWithAccount(acc, stepText) {
+  account = acc;
+  $('loginView').hidden = true;
+  await runLoading({
+    accountStep: stepText,
+    work: async () => {
+      await idb.open();
+      const saved = await loadSlot('auto');
+      S = saved && saved.cities ? saved : newSave();
+      applyAccountUI();
+      renderWorldList();
+      $('continueBtn').disabled = !saved;
+      $('continueBtn').textContent = saved ? '繼續遊戲' : '繼續遊戲（尚無存檔）';
+    },
+  });
+  $('homeView').hidden = false;
+}
+
+/* ---------------- 首頁 ---------------- */
+function renderWorldList() {
+  $('worldList').innerHTML = WORLDS.map((w) => {
+    const c = S.cities[w.id];
+    return `<button class="world-btn" data-world="${w.id}"><b>${esc(w.name)}</b><span>${esc(w.sub)} · 人口 ${fmt(c.pop)}</span></button>`;
+  }).join('');
+  for (const btn of document.querySelectorAll('[data-world]')) {
+    btn.onclick = () => travelTo(btn.dataset.world);
+  }
+}
+async function travelTo(worldId) {
+  if (!S.cities[worldId]) return;
+  const wasInGame = !$('gameView').hidden;
+  await runLoading({
+    accountStep: `前往${WORLDS.find((w) => w.id === worldId).name}...`,
+    work: async () => {
+      S.currentWorld = worldId;
+      selectedCell = null; selectedTool = null;
+      computeStats(); refreshAll();
+      await persist('auto');
+    },
+  });
+  $('homeView').hidden = true;
+  $('gameView').hidden = false;
+  if (!wasInGame) startGameLoop();
+  toast(`已抵達${WORLDS.find((w) => w.id === worldId).name}，歡迎回來，${account.name}`);
+}
+function setupHome() {
+  $('continueBtn').onclick = () => travelTo(S.currentWorld);
+  $('newGameBtn').onclick = () => showModal('開始新遊戲', '將建立一座全新的城市，並覆蓋自動存檔（手動存檔槽不會被刪）。確定要重新開始嗎？', [
+    { label: '確定，重新開始', primary: true, fn: async () => { S = newSave(); await persist('auto'); renderWorldList(); travelTo('main'); } },
+    { label: '取消', fn: () => {} },
+  ]);
+  $('homeSavesBtn').onclick = async () => { $('homeView').hidden = true; $('gameView').hidden = false; startGameLoop(); openPanel('saves'); };
+  $('homeSettingsBtn').onclick = async () => { $('homeView').hidden = true; $('gameView').hidden = false; startGameLoop(); openPanel('settings'); };
+}
+
+/* ---------------- 城市模擬 ---------------- */
+function unlocked(def) {
+  if (!def.unlock) return true;
+  const c = city();
+  if (def.unlock.pop && c.pop < def.unlock.pop && stats && stats.popCap < def.unlock.pop) return false;
+  if (def.unlock.level && cityLevel() < def.unlock.level) return false;
+  return true;
+}
+function cityLevel() {
+  const c = city();
+  return clamp(1 + Math.floor(Math.log10(Math.max(10, c.pop)) * 2.2) + c.stage, 1, 10);
+}
+function computeStats() {
+  const c = city();
+  const st = { buildings: 0, roads: 0, popCap: 0, jobs: 0, powerProd: 0, powerUse: 0, waterProd: 0, waterUse: 0, upkeep: 0, taxBase: 0, pollution: 0, happyBonus: 0, researchRate: 0, counts: {}, service: { school: 0, hospital: 0, police: 0, fire: 0, park: 0, shop: 0 } };
+  const has = (t) => c.techs.includes(t);
+  for (let y = 0; y < GRID; y++) for (let x = 0; x < GRID; x++) {
+    const cell = c.grid[y][x]; if (!cell) continue;
+    const def = CATALOG[cell.type]; const lv = cell.level || 1;
+    const mult = 1 + (lv - 1) * 0.7;
+    st.counts[cell.type] = (st.counts[cell.type] || 0) + 1;
+    if (cell.type === 'road') { st.roads++; st.upkeep += def.upkeep; continue; }
+    st.buildings++;
+    st.popCap += (def.pop || 0) * mult;
+    st.jobs += (def.jobs || 0) * mult;
+    st.upkeep += def.upkeep * (1 + (lv - 1) * 0.5) * (has('build') ? 0.85 : 1);
+    st.taxBase += (def.tax || 0) * mult * (cell.type === 'space' && has('space2') ? 2 : 1);
+    st.pollution += (def.pollution || 0) * mult;
+    st.happyBonus += (def.happy || 0) * (cell.type === 'park' && has('green') ? 1.5 : 1);
+    let research = (def.research || 0) * mult;
+    if (has('edu') && (cell.type === 'school' || cell.type === 'techlab')) research *= 1.8;
+    if (cell.type === 'space' && has('space2')) research *= 2;
+    st.researchRate += research;
+    const power = (def.power || 0) * mult, water = (def.water || 0) * mult;
+    if (power > 0) st.powerProd += power * ((cell.type === 'solar' || cell.type === 'wind') && has('solar2') ? 1.4 : 1) * (cell.type === 'solar' && weather.kind === '暴雨' ? 0.55 : 1);
+    else st.powerUse += -power;
+    if (water > 0) st.waterProd += water * (has('water2') ? 1.5 : 1);
+    else st.waterUse += -water * (has('water2') ? 0.85 : 1);
+    if (st.service[cell.type] !== undefined) st.service[cell.type]++;
+  }
+  st.powerOk = st.powerProd >= st.powerUse;
+  st.waterOk = st.waterProd >= st.waterUse;
+  st.employed = Math.min(c.pop * 0.55, st.jobs);
+  st.unemployment = c.pop > 20 ? clamp(1 - st.jobs / Math.max(1, c.pop * 0.55), 0, 1) : 0;
+  st.traffic = clamp((c.pop / Math.max(30, st.roads * 55 + (st.counts.station || 0) * 1400)) * (has('traffic') ? 0.55 : 1), 0, 1);
+  st.pollutionLevel = clamp(st.pollution * (has('green') ? 0.6 : 1) / Math.max(1, st.buildings) * 2.2, 0, 100);
+  const serviceScore = clamp(
+    (st.service.park * 7 + st.service.school * 9 + st.service.hospital * 11 + st.service.police * 7 + st.service.fire * 7 + st.service.shop * 5) /
+    Math.max(1, c.pop / 220), 0, 34);
+  let happy = 46 + serviceScore + clamp(st.happyBonus, 0, 18)
+    - st.unemployment * 26 - st.traffic * 16 - st.pollutionLevel * 0.22
+    - (st.powerOk ? 0 : 14) - (st.waterOk ? 0 : 14)
+    - Math.max(0, c.taxRate - 12) * 1.4 + (has('ai') ? 8 : 0);
+  if (weather.kind === '熱浪') happy -= st.service.hospital ? 2 : 7;
+  if (weather.kind === '商業繁榮') happy += 5;
+  st.happy = clamp(happy, 5, 98);
+  st.monthlyTax = (c.pop * 2.1 * (c.taxRate / 10) + st.taxBase) * (has('tax') ? 1.25 : 1) * (has('ai') ? 1.15 : 1) * (weather.kind === '商業繁榮' ? 1.3 : 1);
+  st.monthlyNet = st.monthlyTax - st.upkeep;
+  st.rating = clamp(Math.round((st.happy / 20 + Math.min(1.4, c.pop / 3000) + (st.powerOk && st.waterOk ? 0.5 : 0)) * 2) / 2, 0.5, 5);
+  stats = st;
+  return st;
+}
+function goalValue(key) {
+  const c = city();
+  return { pop: c.pop, buildings: stats.buildings, happy: stats.happy, jobs: stats.jobs, powerOk: stats.powerOk ? 1 : 0, tax: stats.monthlyTax, trafficOk: stats.traffic < 0.45 ? 1 : 0, roads: stats.roads, research: c.researchTotal, level: cityLevel(), rating: stats.rating }[key] ?? 0;
+}
+function checkQuests() {
+  const c = city();
+  if (c.stage < STAGES.length) {
+    const stage = STAGES[c.stage];
+    if (stage.goals.every(([key, target]) => goalValue(key) >= target)) {
+      c.money += stage.reward; c.stage++;
+      logCity(`完成${stage.name}，獎勵 $${fmt(stage.reward)}，解鎖：${stage.unlock}`);
+      showModal('任務完成 🎉', `<b>${esc(stage.name)}</b><br>獎勵 $${fmt(stage.reward)} 已入帳。<br>新解鎖：${esc(stage.unlock)}`, [{ label: '太好了，繼續建設', primary: true, fn: () => {} }]);
+      if (c.stage >= 3) unlockAchievement('stage3');
+      if (c.stage >= 6) unlockAchievement('stage6');
+      renderBuildItems();
+    }
+  }
+  if (!c.sideQuest) {
+    const pool = [
+      { text: '蓋 2 座公園，讓居民有地方散步', key: 'park', target: (stats.counts.park || 0) + 2, reward: 2500 },
+      { text: '讓每月稅收再提升 $800', key: 'tax', target: Math.round(stats.monthlyTax) + 800, reward: 3000 },
+      { text: '鋪設更多道路改善交通', key: 'roads', target: stats.roads + 8, reward: 2000 },
+      { text: '人口再成長 120 人', key: 'pop', target: Math.round(c.pop) + 120, reward: 3500 },
+    ];
+    c.sideQuest = pool[Math.floor(Math.random() * pool.length)];
+  } else {
+    const q = c.sideQuest;
+    const value = q.key === 'park' ? (stats.counts.park || 0) : goalValue(q.key);
+    if (value >= q.target) {
+      c.money += q.reward;
+      toast(`支線任務完成：${q.text}（+$${fmt(q.reward)}）`);
+      logCity(`支線任務完成：${q.text}，獎勵 $${fmt(q.reward)}`);
+      c.sideQuest = null;
+    }
+  }
+}
+function unlockAchievement(id) {
+  const c = city();
+  if (c.achievements.includes(id)) return;
+  c.achievements.push(id);
+  const a = ACHIEVEMENTS.find(([k]) => k === id);
+  if (a) toast(`成就解鎖：${a[1]}`);
+}
+function checkAchievements() {
+  const c = city();
+  if (c.built >= 1) unlockAchievement('firstBuild');
+  if (c.pop >= 500) unlockAchievement('pop500');
+  if (c.pop >= 2000) unlockAchievement('pop2000');
+  if (c.money >= 200000) unlockAchievement('rich');
+  if (stats.happy >= 80) unlockAchievement('happy80');
+  if ((stats.counts.park || 0) >= 10) unlockAchievement('green');
+  if (c.techs.length >= 5) unlockAchievement('tech5');
+  const towers = (stats.counts.office || 0) + (stats.counts.bank || 0) + (stats.counts.apartment || 0);
+  if (towers >= 8) unlockAchievement('tower');
+}
+function logCity(text) {
+  const c = city();
+  c.log.unshift({ at: `${c.year}/${c.month}/${c.day}`, text });
+  c.log = c.log.slice(0, 30);
+}
+
+/* 居民：抽樣個體，有名字、住家、工作、需求與幸福度 */
+function refreshResidents() {
+  const c = city();
+  const homes = [], works = [];
+  for (let y = 0; y < GRID; y++) for (let x = 0; x < GRID; x++) {
+    const cell = c.grid[y][x]; if (!cell) continue;
+    if (CATALOG[cell.type].pop) homes.push({ x, y, type: cell.type });
+    if (CATALOG[cell.type].jobs) works.push({ x, y, type: cell.type });
+  }
+  const want = clamp(Math.round(c.pop / 45), 4, 60);
+  while (c.residents.length < want) {
+    const name = LAST_NAMES[Math.floor(Math.random() * LAST_NAMES.length)] + FIRST_NAMES[Math.floor(Math.random() * FIRST_NAMES.length)];
+    c.residents.push({ name, age: 18 + Math.floor(Math.random() * 55), need: NEEDS[Math.floor(Math.random() * NEEDS.length)], happy: 55 + Math.random() * 25, home: null, work: null });
+  }
+  c.residents = c.residents.slice(0, Math.max(want, 4));
+  for (const r of c.residents) {
+    if (!r.home && homes.length) r.home = homes[Math.floor(Math.random() * homes.length)];
+    if (!r.work && works.length && Math.random() < 0.85) r.work = works[Math.floor(Math.random() * works.length)];
+    const needMet = {
+      住宅: stats.popCap > c.pop, 食物: stats.service.shop > 0, 娛樂: (stats.counts.plaza || 0) + (stats.counts.mall || 0) > 0,
+      交通: stats.traffic < 0.5, 醫療: stats.service.hospital > 0, 教育: stats.service.school > 0,
+      治安: stats.service.police > 0, 綠地: stats.service.park > 0,
+    }[r.need];
+    r.happy = clamp(r.happy + ((needMet ? stats.happy + 6 : stats.happy - 14) - r.happy) * 0.12 + (Math.random() - 0.5) * 2, 5, 99);
+    r.activity = c.hour < 7 ? '在家休息' : c.hour < 9 ? '通勤中' : c.hour < 17 ? (r.work ? `在${CATALOG[r.work.type].name}工作` : '尋找工作中') : c.hour < 20 ? '購物 / 散步' : '回家休息';
+  }
+}
+
+/* 隨機事件：有原因、影響與可選擇的處理方式 */
+const EVENTS = [
+  { id:'rain', title:'暴雨來襲', body:'氣象局發布豪雨特報，低窪地區可能積水，太陽能發電效率下降。', choices:[
+    ['投入 $3,000 加強排水', (c) => { c.money -= 3000; return '排水系統運作良好，城市安然度過暴雨。'; }],
+    ['不做處理', () => { weather = { kind:'暴雨', until: tickCount + 40 }; return '暴雨持續，居民抱怨積水與塞車。'; }]] },
+  { id:'heat', title:'熱浪警報', body:'連日高溫，用電量飆升，沒有醫院的城市居民健康風險上升。', choices:[
+    ['開放公共冷氣中心（$2,500）', (c) => { c.money -= 2500; return '居民在冷氣中心避暑，幸福度回升。'; }],
+    ['呼籲節電', () => { weather = { kind:'熱浪', until: tickCount + 40 }; return '熱浪持續，電力吃緊。'; }]] },
+  { id:'festival', title:'大型城市活動', body:'觀光局想在中央廣場舉辦城市嘉年華，預期帶來人潮與商機。', choices:[
+    ['贊助 $5,000 舉辦活動', (c) => { c.money -= 5000; weather = { kind:'商業繁榮', until: tickCount + 60 }; return '嘉年華大成功！商業繁榮，稅收大增。'; }],
+    ['婉拒，專心建設', () => '活動取消，城市恢復平靜。'] ] },
+  { id:'protest', title:'居民抗議', body:'部分居民抗議污染與高稅率，要求市政府改善。', choices:[
+    ['承諾改善並補助 $4,000', (c) => { c.money -= 4000; return '居民接受承諾，抗議平息。記得蓋公園、降污染。'; }],
+    ['堅持現行政策', () => { weather = { kind:'抗議', until: tickCount + 30 }; return '抗議持續，幸福度受影響。'; }]] },
+  { id:'tech', title:'科技突破', body:'本地實驗室發表重大突破，投資人與人才紛紛湧入。', choices:[
+    ['加碼投資 $6,000', (c) => { c.money -= 6000; c.research += 40; c.researchTotal += 40; return '研究點數 +40，科技園區聲名大噪。'; }],
+    ['低調處理', (c) => { c.research += 12; c.researchTotal += 12; return '研究點數 +12。'; }]] },
+  { id:'boom', title:'商業繁榮', body:'消費信心大增，商店街人潮不斷，是擴張商業的好時機。', choices:[
+    ['趁勢招商（$3,500）', (c) => { c.money -= 3500; weather = { kind:'商業繁榮', until: tickCount + 70 }; return '新商家進駐，稅收持續成長。'; }],
+    ['靜觀其變', () => { weather = { kind:'商業繁榮', until: tickCount + 30 }; return '繁榮期不長，把握機會建設。'; }]] },
+  { id:'energy', title:'能源短缺', body:'用電需求超過供應，部分地區可能跳電。', choices:[
+    ['緊急購電 $4,500', (c) => { c.money -= 4500; return '緊急購電成功，城市恢復供電。記得增建電廠。'; }],
+    ['分區限電', () => { weather = { kind:'限電', until: tickCount + 30 }; return '分區限電中，居民幸福度下降。'; }]] },
+];
+function maybeEvent() {
+  if (tickCount < 60 || Math.random() > 0.012) return;
+  const c = city();
+  const pool = EVENTS.filter((e) =>
+    (e.id !== 'protest' || stats.pollutionLevel > 25 || c.taxRate > 14) &&
+    (e.id !== 'energy' || !stats.powerOk) &&
+    (e.id !== 'tech' || (stats.counts.techlab || 0) > 0));
+  const ev = pool[Math.floor(Math.random() * pool.length)];
+  showModal(ev.title, esc(ev.body), ev.choices.map(([label, fn]) => ({
+    label, fn: () => { const result = fn(c); c.eventsHandled++; if (c.eventsHandled >= 5) unlockAchievement('event5'); logCity(`${ev.title}：${result}`); toast(result); computeStats(); refreshAll(); },
+  })));
+}
+
+function tick() {
+  const c = city();
+  tickCount++;
+  c.hour++;
+  if (c.hour >= 24) { c.hour = 0; c.day++; }
+  if (weather.until && tickCount > weather.until) weather = { kind: '晴天', until: 0 };
+  if (c.day > 30) {
+    c.day = 1; c.month++;
+    if (c.month > 12) { c.month = 1; c.year++; }
+    computeStats();
+    c.money += stats.monthlyNet;
+    logCity(`月結算：稅收 $${fmt(stats.monthlyTax)} − 維護 $${fmt(stats.upkeep)} = ${stats.monthlyNet >= 0 ? '+' : ''}$${fmt(stats.monthlyNet)}`);
+    toast(`月結算完成：${stats.monthlyNet >= 0 ? '盈餘' : '赤字'} $${fmt(Math.abs(stats.monthlyNet))}`);
+    if (c.money < 0) showModal('財政警告', '城市資金已透支！請提高稅率、減少維護費，或發展商業與工業增加稅收。資金低於 -$50,000 時城市將被接管。', [{ label: '知道了，我來處理', primary: true, fn: () => {} }]);
+    if (S.settings.autosave) persist('auto');
+  }
+  computeStats();
+  // 人口依幸福度、就業、電力、供水與住宅容量成長/流失
+  const attract = (stats.happy - 48) / 50 + (stats.powerOk ? 0.12 : -0.35) + (stats.waterOk ? 0.12 : -0.35) - stats.unemployment * 0.5;
+  const target = stats.popCap * clamp(0.35 + attract, 0.05, 1);
+  c.pop = clamp(c.pop + (target - c.pop) * 0.02 + (attract > 0.15 ? 1.2 : 0), 0, Math.max(stats.popCap, 0));
+  c.research += stats.researchRate / 24;
+  c.researchTotal += stats.researchRate / 24;
+  if (tickCount % 6 === 0) refreshResidents();
+  checkQuests(); checkAchievements(); maybeEvent();
+  refreshTopBar();
+  if (activePanel && tickCount % 4 === 0) renderPanel(activePanel);
+  if (selectedCell) renderInfoPanel();
+}
+
+/* ---------------- 畫面渲染（2.5D 等角） ---------------- */
+const canvas = $('cityCanvas'), ctx = canvas.getContext('2d');
+function resizeCanvas() {
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  canvas.width = innerWidth * dpr; canvas.height = innerHeight * dpr;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+addEventListener('resize', resizeCanvas);
+const TILE_W = 64, TILE_H = 32;
+const iso = (x, y) => ({ sx: (x - y) * TILE_W / 2 * cam.zoom + cam.x, sy: (x + y) * TILE_H / 2 * cam.zoom + cam.y });
+function screenToTile(mx, my) {
+  const dx = (mx - cam.x) / cam.zoom, dy = (my - cam.y) / cam.zoom;
+  const x = Math.floor((dy / (TILE_H / 2) + dx / (TILE_W / 2)) / 2 + 0.5);
+  const y = Math.floor((dy / (TILE_H / 2) - dx / (TILE_W / 2)) / 2 + 0.5);
+  return { x, y };
+}
+function centerCamera() { cam = { x: innerWidth / 2, y: innerHeight / 2 - GRID * TILE_H / 4, zoom: Math.min(1.15, innerWidth / 1250) }; }
+const playableRadius = () => Math.min(12, 8 + city().stage);
+const inPlayable = (x, y) => Math.max(Math.abs(x - 13), Math.abs(y - 13)) <= playableRadius();
+function shade(hex, f) {
+  const n = parseInt(hex.slice(1), 16);
+  const r = clamp(((n >> 16) & 255) * f, 0, 255), g = clamp(((n >> 8) & 255) * f, 0, 255), b = clamp((n & 255) * f, 0, 255);
+  return `rgb(${r|0},${g|0},${b|0})`;
+}
+function diamond(cx, cy, w, h) {
+  ctx.beginPath(); ctx.moveTo(cx, cy - h / 2); ctx.lineTo(cx + w / 2, cy); ctx.lineTo(cx, cy + h / 2); ctx.lineTo(cx - w / 2, cy); ctx.closePath();
+}
+function drawBuilding(x, y, cell, night) {
+  const def = CATALOG[cell.type];
+  const { sx, sy } = iso(x, y);
+  const w = TILE_W * cam.zoom * 0.82, h = TILE_H * cam.zoom * 0.82;
+  const bh = (def.h || 10) * cam.zoom * (1 + ((cell.level || 1) - 1) * 0.25);
+  if (cell.type === 'road') {
+    diamond(sx, sy, TILE_W * cam.zoom, TILE_H * cam.zoom); ctx.fillStyle = '#39415a'; ctx.fill();
+    ctx.strokeStyle = 'rgba(255,220,120,.75)'; ctx.lineWidth = Math.max(1, 2 * cam.zoom); ctx.setLineDash([6 * cam.zoom, 6 * cam.zoom]);
+    ctx.beginPath(); ctx.moveTo(sx - w / 2, sy); ctx.lineTo(sx + w / 2, sy); ctx.stroke(); ctx.setLineDash([]);
+    return;
+  }
+  if (cell.type === 'park' || cell.type === 'plaza') {
+    diamond(sx, sy, w, h); ctx.fillStyle = def.color; ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,.25)'; ctx.stroke();
+    const seed = (x * 31 + y * 17) % 5;
+    for (let i = 0; i < 3 + seed % 3; i++) {
+      const tx = sx + ((i * 37 + seed * 11) % 34 - 17) * cam.zoom, ty = sy + ((i * 23 + seed * 7) % 16 - 8) * cam.zoom;
+      ctx.fillStyle = '#5a4632'; ctx.fillRect(tx - 1.5 * cam.zoom, ty - 7 * cam.zoom, 3 * cam.zoom, 8 * cam.zoom);
+      ctx.fillStyle = cell.type === 'park' ? '#2f9e5f' : '#3fae6a';
+      ctx.beginPath(); ctx.arc(tx, ty - 13 * cam.zoom, 8 * cam.zoom, 0, Math.PI * 2); ctx.fill();
+    }
+    if (cell.type === 'plaza') { ctx.fillStyle = '#8fd8f2'; ctx.beginPath(); ctx.ellipse(sx, sy, 12 * cam.zoom, 6 * cam.zoom, 0, 0, Math.PI * 2); ctx.fill(); }
+    return;
+  }
+  // 立體建築：左面、右面、屋頂
+  const topY = sy - bh;
+  ctx.fillStyle = 'rgba(0,0,0,.22)';
+  diamond(sx + 7 * cam.zoom, sy + 4 * cam.zoom, w, h); ctx.fill();
+  ctx.beginPath(); // 左面
+  ctx.moveTo(sx - w / 2, sy); ctx.lineTo(sx, sy + h / 2); ctx.lineTo(sx, topY + h / 2); ctx.lineTo(sx - w / 2, topY); ctx.closePath();
+  ctx.fillStyle = shade(def.color, night ? 0.5 : 0.78); ctx.fill();
+  ctx.beginPath(); // 右面
+  ctx.moveTo(sx + w / 2, sy); ctx.lineTo(sx, sy + h / 2); ctx.lineTo(sx, topY + h / 2); ctx.lineTo(sx + w / 2, topY); ctx.closePath();
+  ctx.fillStyle = shade(def.color, night ? 0.38 : 0.62); ctx.fill();
+  diamond(sx, topY, w, h); ctx.fillStyle = shade(def.roof || def.color, night ? 0.55 : 1); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,.35)'; ctx.lineWidth = 1; ctx.stroke();
+  // 窗戶（夜晚亮燈）
+  const rows = clamp(Math.floor(bh / (16 * cam.zoom)), 1, 8);
+  for (let r = 0; r < rows; r++) for (let col = 0; col < 3; col++) {
+    const lit = ((x * 13 + y * 7 + r * 5 + col * 3) % 4) !== 0;
+    ctx.fillStyle = night ? (lit ? 'rgba(255,214,120,.95)' : 'rgba(30,45,80,.9)') : 'rgba(190,225,255,.85)';
+    const wx = sx - w * 0.32 + col * w * 0.2, wy = topY + h * 0.32 + r * 15 * cam.zoom + col * 3 * cam.zoom;
+    if (wy < sy + h * 0.3) ctx.fillRect(wx, wy, 5 * cam.zoom, 7 * cam.zoom);
+    const wx2 = sx + w * 0.08 + col * w * 0.18, wy2 = topY + h * 0.42 + r * 15 * cam.zoom - col * 3 * cam.zoom;
+    if (wy2 < sy + h * 0.3) ctx.fillRect(wx2, wy2, 5 * cam.zoom, 7 * cam.zoom);
+  }
+  if (cell.type === 'wind') {
+    const t = Date.now() / 700 + x + y;
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = 3 * cam.zoom;
+    for (let i = 0; i < 3; i++) {
+      const a = t + i * Math.PI * 2 / 3;
+      ctx.beginPath(); ctx.moveTo(sx, topY); ctx.lineTo(sx + Math.cos(a) * 24 * cam.zoom, topY + Math.sin(a) * 24 * cam.zoom); ctx.stroke();
+    }
+  }
+  if ((cell.level || 1) > 1) {
+    ctx.fillStyle = '#ffc93c'; ctx.font = `bold ${12 * cam.zoom}px sans-serif`; ctx.textAlign = 'center';
+    ctx.fillText('★'.repeat(cell.level - 1), sx, topY - 8 * cam.zoom);
+  }
+}
+function draw() {
+  if (!S || $('gameView').hidden) return;
+  const c = city();
+  const hour = c.hour + (tickCount % 10) / 10;
+  const night = hour < 6 || hour >= 19;
+  const dusk = (hour >= 17 && hour < 19) || (hour >= 6 && hour < 8);
+  const grad = ctx.createLinearGradient(0, 0, 0, innerHeight);
+  if (c.theme === 'space') { grad.addColorStop(0, '#070b24'); grad.addColorStop(1, '#1b2450'); }
+  else if (night) { grad.addColorStop(0, '#0a1430'); grad.addColorStop(1, '#16264d'); }
+  else if (dusk) { grad.addColorStop(0, '#f2a56b'); grad.addColorStop(0.55, '#8fb8e8'); grad.addColorStop(1, '#cfe8c8'); }
+  else { grad.addColorStop(0, '#7ec3f7'); grad.addColorStop(0.6, '#bfe3f7'); grad.addColorStop(1, '#d8efc8'); }
+  ctx.fillStyle = grad; ctx.fillRect(0, 0, innerWidth, innerHeight);
+  if (c.theme === 'space' || night) {
+    ctx.fillStyle = 'rgba(255,255,255,.85)';
+    for (let i = 0; i < 90; i++) { const sx = (i * 173) % innerWidth, sy = (i * 97) % (innerHeight * 0.55); ctx.fillRect(sx, sy, 2, 2); }
+    ctx.beginPath(); ctx.arc(innerWidth - 110, 96, 30, 0, Math.PI * 2); ctx.fillStyle = '#f4ecd8'; ctx.fill();
+  } else {
+    ctx.beginPath(); ctx.arc(innerWidth - 110, 96, 34, 0, Math.PI * 2); ctx.fillStyle = '#fff3b0'; ctx.fill();
+    ctx.beginPath(); ctx.arc(innerWidth - 110, 96, 48, 0, Math.PI * 2); ctx.fillStyle = 'rgba(255,240,170,.35)'; ctx.fill();
+  }
+  // 地面
+  for (let y = 0; y < GRID; y++) for (let x = 0; x < GRID; x++) {
+    const { sx, sy } = iso(x, y);
+    if (sx < -90 || sx > innerWidth + 90 || sy < -90 || sy > innerHeight + 90) continue;
+    const locked = !inPlayable(x, y);
+    diamond(sx, sy, TILE_W * cam.zoom, TILE_H * cam.zoom);
+    ctx.fillStyle = locked ? (night ? '#1c2a44' : '#8aa88f')
+      : c.theme === 'space' ? ((x + y) % 2 ? '#3a4470' : '#424e7e')
+      : c.theme === 'port' && (x < 3 || y > GRID - 4) ? '#5fb8d9'
+      : ((x + y) % 2 ? (night ? '#2c5a3c' : '#79c47e') : (night ? '#326646' : '#86cf8a'));
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,.14)'; ctx.lineWidth = 1; ctx.stroke();
+    if (hover && hover.x === x && hover.y === y) {
+      diamond(sx, sy, TILE_W * cam.zoom, TILE_H * cam.zoom);
+      ctx.fillStyle = selectedTool ? 'rgba(255,201,60,.45)' : 'rgba(255,255,255,.3)'; ctx.fill();
+    }
+    if (selectedCell && selectedCell.x === x && selectedCell.y === y) {
+      diamond(sx, sy, TILE_W * cam.zoom, TILE_H * cam.zoom);
+      ctx.strokeStyle = '#ffc93c'; ctx.lineWidth = 3; ctx.stroke();
+    }
+  }
+  // 建築（依 x+y 排序確保遮擋正確）
+  const cells = [];
+  for (let y = 0; y < GRID; y++) for (let x = 0; x < GRID; x++) if (c.grid[y][x]) cells.push([x + y, x, y]);
+  cells.sort((a, b) => a[0] - b[0]);
+  for (const [, x, y] of cells) drawBuilding(x, y, c.grid[y][x], night);
+  updateAgents(night);
+  // 雲
+  if (S.settings.effects) {
+    ctx.fillStyle = night ? 'rgba(200,215,255,.16)' : 'rgba(255,255,255,.75)';
+    for (const cl of clouds) {
+      cl.x += cl.v; if (cl.x > innerWidth + 160) cl.x = -160;
+      ctx.beginPath();
+      ctx.ellipse(cl.x, cl.y, 62 * cl.s, 20 * cl.s, 0, 0, Math.PI * 2);
+      ctx.ellipse(cl.x + 42 * cl.s, cl.y + 6 * cl.s, 44 * cl.s, 16 * cl.s, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    if (weather.kind === '暴雨') {
+      ctx.strokeStyle = 'rgba(170,210,255,.65)'; ctx.lineWidth = 1.4;
+      for (const d of rainDrops) {
+        d.y += 13; d.x -= 3;
+        if (d.y > innerHeight) { d.y = -10; d.x = Math.random() * innerWidth; }
+        ctx.beginPath(); ctx.moveTo(d.x, d.y); ctx.lineTo(d.x - 4, d.y + 13); ctx.stroke();
+      }
+    }
+    if (weather.kind === '熱浪') { ctx.fillStyle = 'rgba(255,140,60,.13)'; ctx.fillRect(0, 0, innerWidth, innerHeight); }
+  }
+  drawMinimap();
+}
+function updateAgents(night) {
+  const c = city();
+  const roads = [];
+  for (let y = 0; y < GRID; y++) for (let x = 0; x < GRID; x++) if (c.grid[y][x]?.type === 'road') roads.push({ x, y });
+  const want = clamp(Math.round(c.pop / 60), 0, 42);
+  while (agents.length < want && roads.length) {
+    const r = roads[Math.floor(Math.random() * roads.length)];
+    agents.push({ x: r.x, y: r.y, tx: r.x, ty: r.y, color: ['#ff6b7a', '#3ea6ff', '#ffc93c', '#37d99a', '#f2f2f2'][Math.floor(Math.random() * 5)], car: Math.random() < 0.55 });
+  }
+  agents = agents.slice(0, Math.max(want, 0));
+  for (const a of agents) {
+    if (Math.abs(a.x - a.tx) < 0.05 && Math.abs(a.y - a.ty) < 0.05 && roads.length) {
+      const near = roads.filter((r) => Math.abs(r.x - a.x) + Math.abs(r.y - a.y) === 1);
+      const next = near.length ? near[Math.floor(Math.random() * near.length)] : roads[Math.floor(Math.random() * roads.length)];
+      a.tx = next.x; a.ty = next.y;
+    }
+    a.x += (a.tx - a.x) * 0.06; a.y += (a.ty - a.y) * 0.06;
+    const { sx, sy } = iso(a.x, a.y);
+    if (a.car) {
+      ctx.fillStyle = a.color;
+      ctx.beginPath(); ctx.roundRect(sx - 9 * cam.zoom, sy - 8 * cam.zoom, 18 * cam.zoom, 9 * cam.zoom, 4 * cam.zoom); ctx.fill();
+      ctx.fillStyle = 'rgba(20,30,55,.9)'; ctx.fillRect(sx - 5 * cam.zoom, sy - 12 * cam.zoom, 10 * cam.zoom, 6 * cam.zoom);
+      if (night) { ctx.fillStyle = 'rgba(255,240,170,.9)'; ctx.beginPath(); ctx.arc(sx + 10 * cam.zoom, sy - 4 * cam.zoom, 2.6 * cam.zoom, 0, Math.PI * 2); ctx.fill(); }
+    } else {
+      ctx.fillStyle = a.color; ctx.beginPath(); ctx.arc(sx, sy - 9 * cam.zoom, 4 * cam.zoom, 0, Math.PI * 2); ctx.fill();
+      ctx.fillRect(sx - 2.4 * cam.zoom, sy - 6 * cam.zoom, 4.8 * cam.zoom, 8 * cam.zoom);
+    }
+  }
+}
+function drawMinimap() {
+  const mm = $('minimap'), mctx = mm.getContext('2d');
+  const c = city(), cell = mm.width / GRID;
+  mctx.fillStyle = '#123524'; mctx.fillRect(0, 0, mm.width, mm.height);
+  const colors = { road: '#8a93ad', house: '#f2b879', apartment: '#9fc3ee', shop: '#ffd28a', mall: '#f7b6d9', office: '#8fd8f2', factory: '#c9b8a3', park: '#37d99a', solar: '#3ea6ff', water: '#54d8ff' };
+  for (let y = 0; y < GRID; y++) for (let x = 0; x < GRID; x++) {
+    const b = c.grid[y][x]; if (!b) continue;
+    mctx.fillStyle = colors[b.type] || '#c5b8f2';
+    mctx.fillRect(x * cell, y * cell, cell - 0.5, cell - 0.5);
+  }
+  mctx.strokeStyle = '#ffc93c'; mctx.lineWidth = 2;
+  mctx.strokeRect(mm.width / 2 - 26, mm.height / 2 - 26, 52, 52);
+}
+
+/* ---------------- UI ---------------- */
+let toastTimer = null;
+function toast(msg) {
+  const t = $('toast'); t.textContent = msg; t.classList.add('show');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 3400);
+}
+function showModal(title, bodyHtml, actions) {
+  $('modalTitle').textContent = title;
+  $('modalBody').innerHTML = bodyHtml;
+  const box = $('modalActions'); box.innerHTML = '';
+  for (const a of actions) {
+    const btn = document.createElement('button');
+    btn.className = 'btn' + (a.primary ? ' primary' : '');
+    btn.textContent = a.label;
+    btn.onclick = () => { $('modal').hidden = true; a.fn && a.fn(); };
+    box.appendChild(btn);
+  }
+  $('modal').hidden = false;
+}
+function refreshTopBar() {
+  if (!S || !stats) return;
+  const c = city();
+  $('cityNameLabel').textContent = WORLDS.find((w) => w.id === S.currentWorld).name + ' · Lv.' + cityLevel();
+  $('dateLabel').textContent = `第 ${c.year} 年 · ${c.month} 月 ${c.day} 日 ${String(c.hour).padStart(2, '0')}:00`;
+  $('weatherLabel').textContent = weather.kind + (c.hour >= 19 || c.hour < 6 ? ' · 夜晚' : ' · 白天');
+  const res = [
+    ['資金', '$' + fmt(c.money), c.money < 0],
+    ['人口', fmt(c.pop) + ' / ' + fmt(stats.popCap), stats.popCap <= c.pop],
+    ['幸福', Math.round(stats.happy) + '%', stats.happy < 45],
+    ['電力', `${fmt(stats.powerUse)} / ${fmt(stats.powerProd)}`, !stats.powerOk],
+    ['供水', `${fmt(stats.waterUse)} / ${fmt(stats.waterProd)}`, !stats.waterOk],
+    ['就業', fmt(stats.jobs) + ' 名額', stats.unemployment > 0.35],
+    ['交通', Math.round(stats.traffic * 100) + '% 壅塞', stats.traffic > 0.6],
+    ['污染', Math.round(stats.pollutionLevel) + '', stats.pollutionLevel > 45],
+    ['評價', '★'.repeat(Math.floor(stats.rating)) + (stats.rating % 1 ? '☆' : ''), false],
+    ['月淨收', (stats.monthlyNet >= 0 ? '+' : '') + '$' + fmt(stats.monthlyNet), stats.monthlyNet < 0],
+  ];
+  $('resourceBar').innerHTML = res.map(([l, v, warn]) => `<span class="res${warn ? ' warn' : ''}"><span class="lbl">${l}</span><b>${v}</b></span>`).join('');
+}
+function refreshAll() { computeStats(); refreshTopBar(); renderBuildItems(); if (activePanel) renderPanel(activePanel); }
+
+let currentCat = '住宅';
+function renderBuildBar() {
+  $('buildCats').innerHTML = CATS.map((cat) => `<button data-cat="${cat}" class="${cat === currentCat ? 'active' : ''}">${cat}</button>`).join('');
+  for (const btn of document.querySelectorAll('[data-cat]')) btn.onclick = () => { currentCat = btn.dataset.cat; renderBuildBar(); };
+  renderBuildItems();
+}
+function buildCost(def) { return Math.round(def.cost * (city().techs.includes('build') ? 0.8 : 1)); }
+function renderBuildItems() {
+  if (!S) return;
+  const box = $('buildItems');
+  if (currentCat === '工具') {
+    box.innerHTML = `
+      <button class="build-item ${selectedTool === 'bulldoze' ? 'selected' : ''}" data-tool="bulldoze"><div class="ico">🧨</div><b>拆除</b><span>退還 30%</span><small>點建築拆除</small></button>
+      <button class="build-item" data-tool="inspect"><div class="ico">🔍</div><b>查看</b><span>免費</span><small>點建築看資訊</small></button>
+      <button class="build-item" data-tool="center"><div class="ico">🎯</div><b>回到市中心</b><span>免費</span><small>重置視角</small></button>`;
+  } else {
+    box.innerHTML = Object.entries(CATALOG).filter(([, d]) => d.cat === currentCat).map(([type, def]) => {
+      const isUnlocked = unlocked(def);
+      const lockText = def.unlock?.pop ? `人口 ${def.unlock.pop} 解鎖` : def.unlock?.level ? `城市 Lv.${def.unlock.level} 解鎖` : '';
+      return `<button class="build-item ${selectedTool === type ? 'selected' : ''} ${isUnlocked ? '' : 'locked'}" data-build="${type}" title="${esc(def.desc)}">
+        <div class="ico">${def.ico}</div><b>${def.name}</b><span>$${fmt(buildCost(def))}</span>
+        <small>${isUnlocked ? `維護 $${def.upkeep}/月` : '🔒 ' + lockText}</small></button>`;
+    }).join('');
+  }
+  for (const btn of box.querySelectorAll('[data-build]')) btn.onclick = () => {
+    const def = CATALOG[btn.dataset.build];
+    if (!unlocked(def)) { toast(`尚未解鎖：${def.name}（${def.unlock?.pop ? '人口達到 ' + def.unlock.pop : '城市等級達到 ' + def.unlock?.level}）`); return; }
+    selectedTool = selectedTool === btn.dataset.build ? null : btn.dataset.build;
+    $('toolHint').textContent = selectedTool ? `建造 ${def.name}：點地圖空地放置，右鍵或 Esc 取消。${def.desc}` : '拖曳移動地圖 · 滾輪縮放 · 點建築查看資訊';
+    renderBuildItems();
+  };
+  for (const btn of box.querySelectorAll('[data-tool]')) btn.onclick = () => {
+    if (btn.dataset.tool === 'center') { centerCamera(); return; }
+    selectedTool = btn.dataset.tool === 'inspect' ? null : 'bulldoze';
+    $('toolHint').textContent = selectedTool === 'bulldoze' ? '拆除模式：點建築拆除並退還 30% 建造成本。' : '拖曳移動地圖 · 滾輪縮放 · 點建築查看資訊';
+    renderBuildItems();
+  };
+}
+function placeAt(x, y) {
+  const c = city();
+  if (x < 0 || y < 0 || x >= GRID || y >= GRID) return;
+  if (!inPlayable(x, y)) { toast('這塊地尚未開發：完成階段任務擴張城市範圍後解鎖。'); return; }
+  const existing = c.grid[y][x];
+  if (selectedTool === 'bulldoze') {
+    if (!existing) return;
+    const refund = Math.round(CATALOG[existing.type].cost * 0.3);
+    c.grid[y][x] = null; c.money += refund; selectedCell = null;
+    toast(`已拆除${CATALOG[existing.type].name}，退還 $${fmt(refund)}`);
+    computeStats(); refreshAll(); renderInfoPanel(); return;
+  }
+  if (selectedTool && CATALOG[selectedTool]) {
+    if (existing) { toast('這格已經有建築了，先拆除或選空地。'); return; }
+    const def = CATALOG[selectedTool], cost = buildCost(def);
+    if (c.money < cost) { toast(`資金不足：${def.name} 需要 $${fmt(cost)}`); return; }
+    c.money -= cost;
+    c.grid[y][x] = { type: selectedTool, level: 1 };
+    c.built++;
+    if (selectedTool !== 'road') toast(`${def.name} 建造完成！`);
+    computeStats(); refreshAll(); checkAchievements();
+    return;
+  }
+  selectedCell = existing ? { x, y } : null;
+  renderInfoPanel();
+}
+function renderInfoPanel() {
+  const panel = $('infoPanel');
+  if (!selectedCell) { panel.hidden = true; return; }
+  const c = city(), cell = c.grid[selectedCell.y]?.[selectedCell.x];
+  if (!cell) { panel.hidden = true; selectedCell = null; return; }
+  const def = CATALOG[cell.type], lv = cell.level || 1;
+  const upCost = Math.round(def.cost * 0.8 * lv);
+  const rows = [
+    ['類型', def.cat], ['等級', 'Lv.' + lv + (lv > 1 ? ' ' + '★'.repeat(lv - 1) : '')],
+    ['維護費', '$' + fmt(def.upkeep * (1 + (lv - 1) * 0.5)) + ' / 月'],
+    def.pop ? ['住宅容量', fmt(def.pop * (1 + (lv - 1) * 0.7)) + ' 人'] : null,
+    def.jobs ? ['工作名額', fmt(def.jobs * (1 + (lv - 1) * 0.7))] : null,
+    def.tax ? ['每月稅收', '$' + fmt(def.tax * (1 + (lv - 1) * 0.7))] : null,
+    def.power ? ['電力', (def.power > 0 ? '產出 ' : '消耗 ') + fmt(Math.abs(def.power) * (1 + (lv - 1) * 0.7))] : null,
+    def.water ? ['供水', (def.water > 0 ? '產出 ' : '消耗 ') + fmt(Math.abs(def.water) * (1 + (lv - 1) * 0.7))] : null,
+    def.happy ? ['幸福度影響', '+' + def.happy] : null,
+    def.pollution ? ['污染', (def.pollution > 0 ? '+' : '') + def.pollution] : null,
+    def.research ? ['研究產出', def.research + ' / 月'] : null,
+  ].filter(Boolean);
+  panel.innerHTML = `<h2>${def.ico} ${def.name}</h2><div class="muted">${esc(def.desc)}</div>
+    <div style="margin-top:10px">${rows.map(([k, v]) => `<div class="kv"><span class="muted">${k}</span><b>${v}</b></div>`).join('')}</div>
+    <div class="actions">
+      ${cell.type !== 'road' && lv < 3 ? `<button class="btn primary" id="upgradeBtn">升級 $${fmt(upCost)}</button>` : ''}
+      <button class="btn" id="demolishBtn">拆除</button>
+      <button class="btn" id="infoCloseBtn">關閉</button>
+    </div>`;
+  panel.hidden = false;
+  $('infoCloseBtn').onclick = () => { selectedCell = null; renderInfoPanel(); };
+  $('demolishBtn').onclick = () => { const keep = selectedTool; selectedTool = 'bulldoze'; placeAt(selectedCell.x, selectedCell.y); selectedTool = keep; renderBuildItems(); };
+  const up = $('upgradeBtn');
+  if (up) up.onclick = () => {
+    if (c.money < upCost) { toast('資金不足，無法升級'); return; }
+    c.money -= upCost; cell.level = lv + 1;
+    toast(`${def.name} 升級到 Lv.${cell.level}！產能提升。`);
+    computeStats(); refreshAll(); renderInfoPanel();
+  };
+}
+
+/* 面板：任務 / 科技 / 居民 / 城市 / 成就 / 存檔 / 設定 */
+function openPanel(name) {
+  activePanel = activePanel === name ? null : name;
+  $('sidePanel').hidden = !activePanel;
+  for (const b of document.querySelectorAll('#sideTabs button')) b.classList.toggle('active', b.dataset.panel === activePanel);
+  if (activePanel) renderPanel(activePanel);
+}
+function renderPanel(name) {
+  const c = city();
+  const titles = { quests: '任務', tech: '科技樹', residents: '居民', city: '城市資訊', achievements: '成就與圖鑑', saves: '存檔管理', settings: '設定' };
+  $('sideTitle').textContent = titles[name] || '面板';
+  const body = $('sideBody');
+  if (name === 'quests') {
+    const stage = STAGES[c.stage];
+    body.innerHTML = (stage ? `<div class="card"><span class="tag gold">主線</span><h3>${esc(stage.name)}</h3>
+      ${stage.goals.map(([key, target, label]) => { const v = goalValue(key); const pct = clamp(v / target * 100, 0, 100);
+        return `<div class="row"><span>${v >= target ? '✅' : '⬜'} ${esc(label)}</span><b>${fmt(Math.min(v, target))} / ${fmt(target)}</b></div><div class="progress"><i style="width:${pct}%"></i></div>`; }).join('')}
+      <div class="muted">獎勵 $${fmt(stage.reward)} · 解鎖：${esc(stage.unlock)}</div></div>`
+      : '<div class="card"><h3>🎉 全部主線任務完成</h3><div class="muted">你已經打造出大型智慧城市，繼續自由建設吧！</div></div>')
+      + (c.sideQuest ? `<div class="card"><span class="tag">支線</span><h3>${esc(c.sideQuest.text)}</h3><div class="muted">獎勵 $${fmt(c.sideQuest.reward)}</div></div>` : '')
+      + `<div class="card"><h3>城市日誌</h3>${c.log.length ? c.log.map((l) => `<div class="kv"><span class="muted">${esc(l.at)}</span><span style="text-align:right">${esc(l.text)}</span></div>`).join('') : '<div class="muted">尚無紀錄</div>'}</div>`;
+  }
+  if (name === 'tech') {
+    body.innerHTML = `<div class="card"><div class="row"><span>研究點數</span><b>${fmt(c.research)} 點</b></div>
+      <div class="muted">學校、科技實驗室與太空中心會持續產出研究點數（目前約 ${stats.researchRate.toFixed(1)} / 月）。</div></div>`
+      + TECHS.map((t) => {
+        const done = c.techs.includes(t.id);
+        return `<div class="card"><div class="row"><h3>${done ? '✅' : '🔬'} ${t.name}</h3><span class="tag ${done ? 'green' : 'gold'}">${done ? '已完成' : `$${fmt(t.cost)} · ${t.rp} 點`}</span></div>
+          <div class="muted">${esc(t.desc)}</div>
+          ${done ? '' : `<button class="btn small" data-tech="${t.id}" style="margin-top:8px" ${c.money < t.cost || c.research < t.rp ? 'disabled' : ''}>研究</button>`}</div>`;
+      }).join('');
+    for (const btn of body.querySelectorAll('[data-tech]')) btn.onclick = () => {
+      const t = TECHS.find((x) => x.id === btn.dataset.tech);
+      if (c.money < t.cost || c.research < t.rp) return;
+      c.money -= t.cost; c.research -= t.rp; c.techs.push(t.id);
+      toast(`科技完成：${t.name}`); logCity(`完成科技研究：${t.name}`);
+      computeStats(); refreshAll();
+    };
+  }
+  if (name === 'residents') {
+    body.innerHTML = `<div class="card"><div class="row"><span>總人口</span><b>${fmt(c.pop)} 人</b></div>
+      <div class="row"><span>就業名額</span><b>${fmt(stats.jobs)}</b></div>
+      <div class="row"><span>失業率</span><b>${Math.round(stats.unemployment * 100)}%</b></div>
+      <div class="muted">以下為抽樣居民，點名字聽聽他們的心聲。</div></div>`
+      + c.residents.slice(0, 24).map((r, i) => `<div class="card" data-resident="${i}" style="cursor:pointer">
+          <div class="row"><h3>${esc(r.name)} <span class="muted">${r.age} 歲</span></h3><span class="tag">${esc(r.need)}需求</span></div>
+          <div class="muted">${esc(r.activity || '')}${r.home ? ` · 住在${CATALOG[r.home.type].name}` : ''}${r.work ? ` · 在${CATALOG[r.work.type].name}工作` : ''}</div>
+          <div class="progress"><i style="width:${r.happy}%"></i></div>
+          <div class="muted">幸福度 ${Math.round(r.happy)}%</div></div>`).join('');
+    for (const card of body.querySelectorAll('[data-resident]')) card.onclick = () => {
+      const r = c.residents[Number(card.dataset.resident)];
+      const lines = SPEECH[r.need] || SPEECH['住宅'];
+      showModal(`${r.name} 的心聲`, `「${esc(lines[Math.floor(Math.random() * lines.length)])}」<br><span class="muted">${r.age} 歲 · 最在意${esc(r.need)} · 幸福度 ${Math.round(r.happy)}%</span>`, [{ label: '我知道了', primary: true, fn: () => {} }]);
+    };
+  }
+  if (name === 'city') {
+    const zones = [['起始住宅區 / 商業街 / 工業區 / 中央公園', true], ['科技園區', c.stage >= 2], ['金融中心 / 娛樂中心', c.stage >= 4], ['高級住宅區', c.stage >= 3], ['港口 / 機場', c.stage >= 5], ['太空科技區', c.stage >= 5]];
+    body.innerHTML = `<div class="card"><h3>${esc(WORLDS.find((w) => w.id === S.currentWorld).name)} · Lv.${cityLevel()}</h3>
+      ${[['資金', '$' + fmt(c.money)], ['人口 / 容量', `${fmt(c.pop)} / ${fmt(stats.popCap)}`], ['建築 / 道路', `${stats.buildings} 棟 / ${stats.roads} 格`],
+        ['每月稅收', '$' + fmt(stats.monthlyTax)], ['每月維護', '$' + fmt(stats.upkeep)], ['每月淨收', (stats.monthlyNet >= 0 ? '+' : '') + '$' + fmt(stats.monthlyNet)],
+        ['電力', `${fmt(stats.powerUse)} / ${fmt(stats.powerProd)}${stats.powerOk ? '' : '（不足！）'}`],
+        ['供水', `${fmt(stats.waterUse)} / ${fmt(stats.waterProd)}${stats.waterOk ? '' : '（不足！）'}`],
+        ['幸福度', Math.round(stats.happy) + '%'], ['污染指數', Math.round(stats.pollutionLevel)],
+        ['交通壅塞', Math.round(stats.traffic * 100) + '%'], ['城市評價', stats.rating + ' 星'],
+        ['已開發範圍', (playableRadius() * 2 + 1) + ' × ' + (playableRadius() * 2 + 1) + ' 格'],
+      ].map(([k, v]) => `<div class="kv"><span class="muted">${k}</span><b>${v}</b></div>`).join('')}</div>
+      <div class="card"><h3>稅率調整（目前 ${c.taxRate}%）</h3>
+        <div class="muted">稅率越高收入越多，但居民幸福度會下降。</div>
+        <div style="display:flex;gap:8px;margin-top:9px">
+          <button class="btn small" id="taxDown">− 降稅</button><button class="btn small" id="taxUp">+ 加稅</button>
+        </div></div>
+      <div class="card"><h3>區域解鎖</h3>${zones.map(([z, ok]) => `<div class="kv"><span>${ok ? '✅' : '🔒'} ${z}</span></div>`).join('')}</div>
+      <div class="card"><h3>前往其他城市 / 世界</h3><div style="display:flex;flex-direction:column;gap:8px;margin-top:8px">
+        ${WORLDS.filter((w) => w.id !== S.currentWorld).map((w) => `<button class="btn" data-travel="${w.id}">${esc(w.name)}（人口 ${fmt(S.cities[w.id].pop)}）</button>`).join('')}
+      </div></div>`;
+    $('taxDown').onclick = () => { c.taxRate = clamp(c.taxRate - 1, 0, 30); computeStats(); refreshAll(); };
+    $('taxUp').onclick = () => { c.taxRate = clamp(c.taxRate + 1, 0, 30); computeStats(); refreshAll(); };
+    for (const btn of body.querySelectorAll('[data-travel]')) btn.onclick = () => travelTo(btn.dataset.travel);
+  }
+  if (name === 'achievements') {
+    body.innerHTML = ACHIEVEMENTS.map(([id, title, desc]) => {
+      const done = c.achievements.includes(id);
+      return `<div class="card"><div class="row"><h3>${done ? '🏆' : '🔒'} ${title}</h3><span class="tag ${done ? 'green' : ''}">${done ? '已解鎖' : '未解鎖'}</span></div><div class="muted">${desc}</div></div>`;
+    }).join('') + '<div class="card"><h3>建築圖鑑</h3>' + Object.values(CATALOG).map((d) =>
+      `<div class="kv"><span>${d.ico} ${d.name}</span><span class="muted">${unlocked(d) ? '$' + fmt(d.cost) : '未解鎖'}</span></div>`).join('') + '</div>';
+  }
+  if (name === 'saves') renderSavesPanel(body);
+  if (name === 'settings') {
+    body.innerHTML = `<div class="card"><h3>帳號</h3>
+      <div class="kv"><span class="muted">名稱</span><b>${esc(account.name)}</b></div>
+      <div class="kv"><span class="muted">ID</span><b>${esc(account.id)}</b></div>
+      <div class="kv"><span class="muted">類型</span><b>${account.provider === 'google' ? 'Google 帳號' : '本地帳號'}（${esc(account.source)}）</b></div>
+      <div class="muted" style="margin-top:8px">${account.provider === 'google'
+        ? 'Google 帳號：存檔存在本機 IndexedDB，並可嘗試同步到 Ah yoo~ 網站雲端（後端完成後自動啟用）。'
+        : '本地帳號：存檔只存在這台裝置（IndexedDB），依帳號 ID 分開保存。'}</div></div>
+      <div class="card"><h3>遊戲設定</h3>
+        <label class="kv"><span>自動存檔（每月）</span><input type="checkbox" id="setAutosave" ${S.settings.autosave ? 'checked' : ''}></label>
+        <label class="kv"><span>天氣與雲朵特效</span><input type="checkbox" id="setEffects" ${S.settings.effects ? 'checked' : ''}></label>
+      </div>
+      <div class="card"><h3>操作說明</h3><div class="muted">
+        拖曳：移動地圖<br>滾輪 / 雙指：縮放<br>點空地：建造所選建築<br>點建築：查看資訊、升級、拆除<br>右鍵 / Esc：取消工具<br>小地圖點擊：移動視角</div></div>
+      <button class="btn big" id="backHomeBtn">回到首頁</button>`;
+    $('setAutosave').onchange = (e) => { S.settings.autosave = e.target.checked; persist('auto'); };
+    $('setEffects').onchange = (e) => { S.settings.effects = e.target.checked; persist('auto'); };
+    $('backHomeBtn').onclick = async () => { await persist('auto'); renderWorldList(); $('gameView').hidden = true; $('homeView').hidden = false; };
+  }
+}
+async function renderSavesPanel(body) {
+  const slots = ['auto', '1', '2', '3'];
+  const infos = {};
+  for (const slot of slots) infos[slot] = await loadSlot(slot);
+  body.innerHTML = `<div class="muted" style="margin-bottom:10px">存檔依帳號（${esc(account.id)}）分開保存於 IndexedDB，包含建築位置、等級、資金、居民、任務、科技與設定。</div>`
+    + slots.map((slot) => {
+      const info = infos[slot];
+      const label = slot === 'auto' ? '自動存檔' : '存檔槽 ' + slot;
+      return `<div class="card"><div class="row"><h3>${label}</h3><span class="tag">${info ? new Date(info.updatedAt).toLocaleString('zh-Hant') : '空'}</span></div>
+        <div class="muted">${info ? `${esc(WORLDS.find((w) => w.id === info.currentWorld)?.name || '')} · 人口 ${fmt(info.cities[info.currentWorld].pop)} · 資金 $${fmt(info.cities[info.currentWorld].money)}` : '尚無存檔'}</div>
+        <div style="display:flex;gap:8px;margin-top:9px">
+          <button class="btn small" data-save="${slot}">存檔</button>
+          <button class="btn small" data-load="${slot}" ${info ? '' : 'disabled'}>讀取</button>
+        </div></div>`;
+    }).join('')
+    + `<div class="card"><h3>雲端 / 備份</h3>
+        <div class="muted">${account.provider === 'google' ? '將存檔同步到 Ah yoo~ 網站雲端（需網站後端 /api/aicity 完成；未完成時會提示並保留本機存檔）。' : '本地帳號不使用雲端；可匯出 JSON 備份，換電腦時再匯入。'}</div>
+        <div style="display:flex;gap:8px;margin-top:9px;flex-wrap:wrap">
+          ${account.provider === 'google' ? '<button class="btn small" id="cloudUp">上傳雲端</button><button class="btn small" id="cloudDown">下載雲端</button>' : ''}
+          <button class="btn small" id="exportBtn">匯出 JSON</button>
+          <button class="btn small" id="importBtn">匯入 JSON</button>
+          <input type="file" id="importFile" accept=".json,application/json" hidden>
+        </div><div id="cloudStatus" class="muted" style="margin-top:8px"></div></div>`;
+  for (const btn of body.querySelectorAll('[data-save]')) btn.onclick = async () => {
+    await persist(btn.dataset.save); unlockAchievement('save');
+    toast('存檔完成'); renderSavesPanel(body);
+  };
+  for (const btn of body.querySelectorAll('[data-load]')) btn.onclick = async () => {
+    const data = await loadSlot(btn.dataset.load);
+    if (!data) return;
+    await runLoading({ accountStep: '讀取存檔中...', work: async () => { S = data; selectedCell = null; computeStats(); refreshAll(); } });
+    toast('存檔讀取完成');
+  };
+  const cloudStatus = (msg) => { const el = $('cloudStatus'); if (el) el.textContent = msg; };
+  const up = $('cloudUp'), down = $('cloudDown');
+  if (up) up.onclick = async () => {
+    cloudStatus('正在上傳到雲端...');
+    try {
+      const res = await fetch(CLOUD_API + '/save', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ accountId: account.id, provider: account.provider, save: S }) });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      cloudStatus('雲端同步成功 ✓'); toast('雲端同步成功');
+    } catch (err) { cloudStatus(`雲端後端尚未完成（${err.message}），存檔已安全保存在本機。`); }
+  };
+  if (down) down.onclick = async () => {
+    cloudStatus('正在從雲端下載...');
+    try {
+      const res = await fetch(CLOUD_API + '/load?accountId=' + encodeURIComponent(account.id));
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      const data = await res.json();
+      if (!data.save?.cities) throw new Error('雲端沒有存檔');
+      S = data.save; await persist('auto'); computeStats(); refreshAll();
+      cloudStatus('雲端存檔下載完成 ✓'); toast('雲端存檔下載完成');
+    } catch (err) { cloudStatus(`雲端後端尚未完成（${err.message}），繼續使用本機存檔。`); }
+  };
+  $('exportBtn').onclick = () => {
+    const blob = new Blob([JSON.stringify(S, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = 'AI-CITY-save.json'; a.click();
+    URL.revokeObjectURL(a.href);
+  };
+  $('importBtn').onclick = () => $('importFile').click();
+  $('importFile').onchange = async (e) => {
+    const file = e.target.files[0]; if (!file) return;
+    try {
+      const data = JSON.parse(await file.text());
+      if (!data.cities) throw new Error('格式不正確');
+      S = data; await persist('auto'); computeStats(); refreshAll(); toast('存檔匯入完成');
+    } catch (err) { toast('匯入失敗：' + err.message); }
+  };
+}
+
+/* ---------------- 輸入 ---------------- */
+function setupInput() {
+  let dragging = false, moved = false, lastX = 0, lastY = 0, pinchDist = 0;
+  canvas.addEventListener('pointerdown', (e) => { dragging = true; moved = false; lastX = e.clientX; lastY = e.clientY; canvas.setPointerCapture(e.pointerId); });
+  canvas.addEventListener('pointermove', (e) => {
+    hover = screenToTile(e.clientX, e.clientY);
+    if (!dragging) return;
+    const dx = e.clientX - lastX, dy = e.clientY - lastY;
+    if (Math.abs(dx) + Math.abs(dy) > 4) moved = true;
+    if (moved) { cam.x += dx; cam.y += dy; }
+    lastX = e.clientX; lastY = e.clientY;
+  });
+  canvas.addEventListener('pointerup', (e) => {
+    dragging = false;
+    if (!moved && e.button === 0) { const t = screenToTile(e.clientX, e.clientY); placeAt(t.x, t.y); }
+  });
+  canvas.addEventListener('contextmenu', (e) => { e.preventDefault(); selectedTool = null; renderBuildItems(); });
+  canvas.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    const before = screenToTile(e.clientX, e.clientY);
+    cam.zoom = clamp(cam.zoom * (e.deltaY < 0 ? 1.12 : 0.89), 0.42, 2.4);
+    const after = iso(before.x, before.y);
+    cam.x += e.clientX - after.sx; cam.y += e.clientY - after.sy;
+  }, { passive: false });
+  canvas.addEventListener('touchmove', (e) => {
+    if (e.touches.length === 2) {
+      const d = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+      if (pinchDist) cam.zoom = clamp(cam.zoom * d / pinchDist, 0.42, 2.4);
+      pinchDist = d;
+    }
+  }, { passive: true });
+  canvas.addEventListener('touchend', () => { pinchDist = 0; });
+  addEventListener('keydown', (e) => { if (e.key === 'Escape') { selectedTool = null; selectedCell = null; renderBuildItems(); renderInfoPanel(); } });
+  $('minimap').onclick = (e) => {
+    const rect = e.target.getBoundingClientRect();
+    const tx = (e.clientX - rect.left) / rect.width * GRID, ty = (e.clientY - rect.top) / rect.height * GRID;
+    const p = iso(tx, ty);
+    cam.x += innerWidth / 2 - p.sx; cam.y += innerHeight / 2 - p.sy;
+  };
+  for (const btn of document.querySelectorAll('.speed-btns button')) btn.onclick = () => {
+    speed = Number(btn.dataset.speed);
+    for (const b of document.querySelectorAll('.speed-btns button')) b.classList.toggle('active', b === btn);
+  };
+  for (const btn of document.querySelectorAll('#sideTabs button')) btn.onclick = () => openPanel(btn.dataset.panel);
+  $('sideClose').onclick = () => openPanel(activePanel);
+  $('menuBtn').onclick = () => showModal('選單', `市長：${esc(account.name)}<br><span class="muted">ID：${esc(account.id)} · ${account.provider === 'google' ? 'Google 帳號' : '本地帳號'}</span>`, [
+    { label: '存檔', primary: true, fn: async () => { await persist('auto'); unlockAchievement('save'); toast('存檔完成'); } },
+    { label: '前往其他城市 / 世界', fn: () => openPanel('city') },
+    { label: '回到首頁', fn: async () => { await persist('auto'); renderWorldList(); $('gameView').hidden = true; $('homeView').hidden = false; } },
+    { label: '繼續遊戲', fn: () => {} },
+  ]);
+  $('accountChip').onclick = () => openPanel('settings');
+}
+
+/* ---------------- 主迴圈 / 啟動 ---------------- */
+let loopStarted = false, lastTickAt = 0;
+function startGameLoop() {
+  if (loopStarted) { computeStats(); refreshAll(); return; }
+  loopStarted = true;
+  resizeCanvas(); centerCamera(); renderBuildBar(); computeStats(); refreshAll(); refreshResidents();
+  clouds = Array.from({ length: 7 }, () => ({ x: Math.random() * innerWidth, y: 40 + Math.random() * 150, s: 0.7 + Math.random() * 0.9, v: 0.18 + Math.random() * 0.3 }));
+  rainDrops = Array.from({ length: 130 }, () => ({ x: Math.random() * innerWidth, y: Math.random() * innerHeight }));
+  const frame = (now) => {
+    draw();
+    if (speed > 0 && !$('gameView').hidden && $('modal').hidden && now - lastTickAt > 850 / speed) { lastTickAt = now; tick(); }
+    requestAnimationFrame(frame);
+  };
+  requestAnimationFrame(frame);
+}
+(async function boot() {
+  setupLogin(); setupHome(); setupInput(); resizeCanvas();
+  addEventListener('beforeunload', () => { if (S && account) persist('auto'); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden && S && account) persist('auto'); });
+  try { if (window.aicityNative) $('homeVersion').textContent = await window.aicityNative.version(); } catch (_) { /* ignore */ }
+  const launcherAccount = await getLauncherAccount();
+  if (launcherAccount) {
+    await enterWithAccount(launcherAccount, '已抓取啟動器帳號...');
+  } else {
+    await runLoading({ accountStep: '未抓取到啟動器帳號，請登入...' });
+    $('loginView').hidden = false;
+  }
+})();
