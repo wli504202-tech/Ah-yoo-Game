@@ -1,5 +1,5 @@
 {
-  "version": "1.1.0",
-  "downloadUrl": "https://github.com/wli504202-tech/Ah-yoo-Game/releases/download/v1.1.0/Ah-yoo-Game-Setup-1.1.0.exe",
-  "notes": "● 本次新增了 Google 帳號綁定"
+  "version": "1.2.0",
+  "downloadUrl": "https://github.com/wli504202-tech/Ah-yoo-Game/releases/download/v1.2.0/Ah-yoo-Game-Setup-1.2.0.exe",
+  "notes": "● 修復登入後進不了主頁\n● 修復 Google 綁定\n● 主頁改成側邊欄與遊戲列表\n● 新增 AI CITY、GLITCH WORLD 與 DREAM HOTEL 三款遊戲"
 }

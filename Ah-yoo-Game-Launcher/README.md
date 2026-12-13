@@ -1,18 +1,18 @@
 # Ah yoo~ Game 啟動器
 
-高級深藍紫粉玻璃擬態風格的 Windows 遊戲啟動器：本地登入系統、遊戲庫、GitHub 更新彈窗、Google 帳號綁定。EXE 版與網頁版共用同一套介面。
+Windows 遊戲啟動器：本地登入、Google 登入、側邊欄主頁、遊戲列表、GitHub 更新彈窗。EXE 版與網頁版共用同一套介面。
 
 ## 功能
 
-- **登入 / 註冊**：還原「阿柚的小宇宙」登入畫面。使用者名稱 2–24 字元、密碼至少 6 字元（可顯示/隱藏）。本地帳號，密碼以 SHA-256＋鹽雜湊存於 localStorage，不存明文；登入狀態自動恢復。
-- **遊戲介面**：頂欄（頭像、使用者名稱、Google 綁定狀態、檢查更新、登出）、Hero 橫幅、遊戲庫格子、粒子與光暈動畫、載入骨架屏、Toast 提示。
+- **登入 / 註冊**：使用者名稱 2–24 字元、密碼至少 6 字元。登入後會先跳出「這是你嗎？」確認帳號頭像與名稱，按「是，進入主頁」才進入主頁。本地帳號密碼以 SHA-256＋鹽雜湊儲存，不存明文。
+- **主頁**：左側欄選單，右側為歡迎區與遊戲列表；每款遊戲以「左圖片、右名稱與介紹」的橫向卡片顯示。第一款遊戲「AI CITY — 智慧城市」使用 4:3 藍天俯瞰城市封面；點擊卡片會開啟左側 9:16 男女角色眺望城市的詳情彈窗，角色仿造頭像人物。第二款「GLITCH WORLD — 故障世界」使用 4:3 故障城市封面，詳情圖為兩人被故障感染、女生伸手拉起男生。第三款「DREAM HOTEL — 夢境旅館」使用 4:3 粉框櫃檯封面與 Q 版客房，詳情圖為兩人一起在旅館工作。
 - **GitHub 抓檔**：圖片仍從 `wli504202-tech/gameplay-cloud-Download` 用 GitHub raw URL 載入；遊戲庫用 GitHub API 抓 `wli504202-tech/Ah-yoo-Game` 倉庫的「Ah yoo~ Game」資料夾，資料夾還沒建立時自動改抓該倉庫根目錄的 `.zip/.apk/.exe/.msi/.7z/.rar` 遊戲檔。EXE 版下載會顯示進度條，下載完可直接開啟/安裝。啟動器原始碼則放在 `Ah-yoo-Game` 倉庫的 `Ah-yoo-Game-Launcher/` 資料夾。
 - **更新彈窗**：啟動時自動檢查新版本，有新版彈出「以後再說 / 立即下載」。設定區可手動檢查，也可「預覽更新彈窗」。
-- **Google 綁定**：OAuth 2.0（EXE 版走 PKCE＋loopback 回跳；網頁版走 token flow）。綁定後顯示 Google 頭像/名稱/信箱，可解除綁定。
+- **Google 登入 / 綁定**：EXE 版走 OAuth 2.0＋PKCE＋loopback。Google 電腦版用戶端仍需要 Client Secret；Secret 只會加密存在使用者自己的電腦，不進原始碼或 GitHub。名稱與頭像可修改，Google 帳號會同步到使用者自己的 Drive 應用程式資料夾，本地帳號則只存本機。
 
 ## 安裝方式
 
-1. 執行 `Ah-yoo-Game-Setup-1.1.0.exe`。
+1. 執行 `Ah-yoo-Game-Setup-1.2.0.exe`。
 2. 選擇安裝範圍（目前使用者 / 所有使用者）。
 3. **選擇安裝路徑**（可改到任意資料夾）。
 4. **選擇版本**：
@@ -51,12 +51,13 @@
 Google 綁定需要你自己的 OAuth Client ID（免費）：
 
 1. 到 [Google Cloud Console](https://console.cloud.google.com/) 建立專案。
-2. 在 Google Auth Platform 填基本資料，目標對象選「外部」。啟動器只要求 `openid`、`email`、`profile` 基本資料；正式公開前再完成品牌設定並發布應用程式。
+2. 在 Google Auth Platform 填基本資料，目標對象選「外部」。啟動器要求 `openid`、`email`、`profile` 與 `drive.appdata`；後者只能存取啟動器自己的 Drive 應用程式資料夾，不能讀取其他 Drive 檔案。正式公開前再完成品牌設定並發布應用程式。
 3. 在「用戶端 → 建立用戶端」分別建立兩個 OAuth 用戶端：
    - EXE 版：應用程式類型選「**電腦版應用程式**」。
    - 網頁版：選「**網頁應用程式**」，並把網站來源與網頁版完整網址（例如 `https://你的網域/index.html`）分別加入「已授權的 JavaScript 來源」與「已授權的重新導向 URI」；本機測試可用 `http://localhost:埠號/index.html`。
-4. 把兩個 Client ID 分別寫進 `src/renderer/config.js` 的 `googleDesktopClientId` 與 `googleWebClientId` 再重新打包；也可以在啟動器「設定 → Google OAuth Client ID」貼上目前版本對應的 ID，存在本機。Client Secret 不要放進啟動器、網站前端或 GitHub。
-5. 按「綁定 Google 帳號」，在瀏覽器完成授權即可。
+4. 在 Google Cloud「API 和服務 → 程式庫」啟用 **Google Drive API**。
+5. 把 Client ID 寫進 `src/renderer/config.js`，或在啟動器設定貼上。第一次 Google 登入時，啟動器會請使用者貼上電腦版用戶端的 Client Secret；它只會用 Electron safeStorage 加密存在該台電腦，不要貼到聊天、網站前端或 GitHub。
+6. 按「使用 Google 帳號登入 / 綁定」，在瀏覽器完成授權，再確認「這是你嗎？」即可進入主頁。
 
 ## 開發指令
 
@@ -82,7 +83,7 @@ build/icon.ico         安裝包圖示
 ## 新手教學：怎麼用（一步一步）
 
 ### 我是玩家，怎麼安裝和玩？
-1. 下載 `Ah-yoo-Game-Setup-1.1.0.exe`，點兩下執行。
+1. 下載 `Ah-yoo-Game-Setup-1.2.0.exe`，點兩下執行。
 2. 如果 Windows 跳出藍色警告「Windows 已保護您的電腦」，按「其他資訊」→「仍要執行」（這是因為沒有買程式碼簽章證書，不是病毒）。
 3. 安裝精靈依序選：安裝範圍 → **安裝路徑**（可以改到 D 槽等任意資料夾）→ **EXE 版或網頁版**（不確定就選 EXE 版）→ 安裝。
 4. 打開桌面上的「Ah yoo~ Game」，第一次先按「註冊新帳號」，自己取一個使用者名稱和密碼（這是存在你電腦裡的本地帳號，不用信箱、不用錢）。
@@ -91,7 +92,7 @@ build/icon.ico         安裝包圖示
 ### 我是作者，怎麼放遊戲、發新版本？
 1. 遊戲檔：到 GitHub 倉庫 `Ah-yoo-Game` 的 `Ah yoo~ Game/` 資料夾，把遊戲壓縮檔（zip 等）上傳進去，玩家重新整理遊戲庫就看得到。（啟動器原始碼放同一倉庫的 `Ah-yoo-Game-Launcher/` 資料夾；圖片仍在 `gameplay-cloud-Download`。）
 2. 啟動器新版本：改 `package.json` 和 `src/renderer/config.js` 的版本號（例如 1.0.1），執行 `npm run dist` 打包，把新的 Setup exe 用 `Ah-yoo-Game` 倉庫的 GitHub Release 發布（Tag 寫 `v1.0.1`），或更新 `Ah yoo~ Game/version.json`，玩家下次打開啟動器就會跳更新彈窗。
-3. Google 綁定（可選，不設定也能用）：照上面「Google 帳號綁定設定」申請免費 Client ID，貼到啟動器設定裡即可；按鈕已經做好，不用改程式。
+3. Google 登入（可選）：照上面設定 Client ID、啟用 Drive API，第一次登入時在啟動器貼上 Client Secret；Secret 只存在自己的電腦。
 
 ## 免費範圍說明
 

@@ -7,9 +7,6 @@
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-<canvas id="particles"></canvas>
-<div class="glow glow-a"></div><div class="glow glow-b"></div><div class="glow glow-c"></div>
-
 <!-- ===== 登入 ===== -->
 <main id="authView" class="auth-wrap">
   <section class="auth-card">
@@ -17,14 +14,9 @@
       <img id="authBg" alt="" src="https://raw.githubusercontent.com/wli504202-tech/gameplay-cloud-Download/main/%E8%83%8C%E6%99%AF%E5%9C%96.png" onerror="this.style.display='none'">
       <div class="visual-shade"></div>
       <div class="visual-content">
-        <span class="badge">AHYOO~ GAMER</span>
+        <span class="eyebrow">AHYOO~ GAME</span>
         <h1>歡迎來到<br>阿柚的小宇宙</h1>
-        <p>登入後，遊戲庫會顯示你的使用者名稱，下次進站也會自動恢復登入狀態。</p>
-        <ul class="checklist">
-          <li>✓ 遊戲自動帶上你的名稱</li>
-          <li>✓ 重新整理不用再登入一次</li>
-          <li>✓ 密碼雜湊儲存，不存明文</li>
-        </ul>
+        <p>登入後就能進入主頁、查看遊戲庫，也能綁定 Google 帳號同步你的名稱與頭像。</p>
       </div>
     </div>
     <div class="auth-form">
@@ -46,109 +38,253 @@
         <p id="authError" class="error" hidden></p>
         <button id="authSubmit" class="btn-primary" type="submit">登入</button>
       </form>
-      <button id="googleLoginBtn" class="btn-google" type="button"><span class="g">G</span> 使用 Google 帳號綁定 / 登入</button>
-      <p class="note">🔒 這是<strong>本地帳號</strong>，只存在這台裝置的瀏覽器，<strong>不是跨裝置帳號</strong>；換裝置或清除瀏覽器資料後需要重新註冊。密碼以 SHA-256＋鹽雜湊儲存，不會以明文存入 localStorage 或 Cookie。</p>
+      <button id="googleLoginBtn" class="btn-google" type="button"><span class="g">G</span> 使用 Google 帳號登入 / 綁定</button>
+      <p class="note">本地帳號資料只存在這台裝置；Google 帳號的名稱與頭像會存到你自己的 Google Drive 應用程式資料夾。密碼只以雜湊方式儲存在本機，不存明文。</p>
     </div>
   </section>
 </main>
 
-<!-- ===== 遊戲介面 ===== -->
+<!-- ===== 主頁 ===== -->
 <main id="appView" hidden>
-  <header class="topbar">
-    <div class="brand"><span class="logo">✦</span> Ah yoo~ <em>Game</em><span class="ver" id="verBadge">v1.1.0</span></div>
-    <nav class="top-actions">
-      <button id="checkUpdateBtn" class="btn-ghost" type="button">⟳ 檢查更新</button>
-      <button id="settingsBtn" class="btn-ghost" type="button">⚙ 設定</button>
-      <div class="user-chip">
-        <img id="avatarImg" alt="" src="https://raw.githubusercontent.com/wli504202-tech/gameplay-cloud-Download/main/%E9%A0%AD%E5%83%8F.png" onerror="this.style.display='none'">
-        <div><strong id="displayName">玩家</strong><small id="googleStatus">尚未綁定 Google</small></div>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="brand-block">
+        <div class="brand-mark">A</div>
+        <div><strong>Ah yoo~ Game</strong><small id="verBadge">v1.2.0</small></div>
       </div>
-      <button id="logoutBtn" class="btn-ghost danger" type="button">登出</button>
-    </nav>
-  </header>
+      <nav class="side-nav" aria-label="主選單">
+        <button id="homeNav" class="nav-item active" type="button"><span>⌂</span>主頁</button>
+        <button id="libraryNav" class="nav-item" type="button"><span>▦</span>遊戲庫</button>
+        <button id="settingsNav" class="nav-item" type="button"><span>⚙</span>設定</button>
+      </nav>
+      <div class="side-profile">
+        <img id="sideAvatar" alt="使用者頭像">
+        <div><strong id="sideName">玩家</strong><small id="sideStorage">本地帳號</small></div>
+      </div>
+      <button id="logoutBtn" class="logout-btn" type="button">登出</button>
+    </aside>
 
-  <section class="hero">
-    <img alt="" src="https://raw.githubusercontent.com/wli504202-tech/gameplay-cloud-Download/main/%E6%AD%A1%E8%BF%8E%E9%81%8A%E7%8E%A9.jpg" onerror="this.style.display='none'">
-    <div class="hero-shade"></div>
-    <div class="hero-content">
-      <span class="badge">AHYOO~ GAME LIBRARY</span>
-      <h2><span id="heroName">玩家</span>，歡迎回來 🎮</h2>
-      <p>遊戲檔案直接從 GitHub 抓取，有新版本時啟動器會自動跳出更新提示。</p>
-      <div class="hero-btns">
-        <button class="btn-primary inline" id="heroRefresh" type="button">重新整理遊戲庫</button>
-        <button class="btn-ghost light" id="openRepoBtn" type="button">開啟 GitHub 倉庫 ↗</button>
-      </div>
-    </div>
-  </section>
+    <section class="content">
+      <header class="topbar">
+        <div>
+          <p class="eyebrow dark">HOME</p>
+          <h2 id="welcomeTitle">主頁</h2>
+        </div>
+        <div class="top-actions">
+          <button id="checkUpdateBtn" class="btn-ghost" type="button">檢查更新</button>
+          <div class="user-chip">
+            <img id="avatarImg" alt="使用者頭像">
+            <div><strong id="displayName">玩家</strong><small id="googleStatus">尚未綁定 Google</small></div>
+          </div>
+        </div>
+      </header>
 
-  <section class="library">
-    <div class="section-head">
-      <div><h3>🎲 我的遊戲庫</h3><p id="librarySource">正在連線 GitHub…</p></div>
-      <button id="refreshGames" class="btn-ghost" type="button">⟳ 重新整理</button>
-    </div>
-    <div id="downloadBar" class="download-bar" hidden><span id="downloadText">下載中…</span><div class="track"><i id="downloadFill"></i></div></div>
-    <div id="gameGrid" class="game-grid"></div>
-    <div id="libraryEmpty" class="empty" hidden>
-      <p id="emptyText">目前抓不到遊戲檔案。</p>
-      <button id="retryGames" class="btn-primary inline" type="button">重試</button>
-    </div>
-  </section>
+      <section id="homePanel">
+        <div class="welcome-strip">
+          <img id="welcomeAvatar" alt="">
+          <div>
+            <h3>歡迎回來，<span id="heroName">玩家</span></h3>
+            <p id="welcomeSub">你的遊戲會整理在這裡，GitHub 有新檔案時也會自動抓取。</p>
+          </div>
+          <button id="heroRefresh" class="btn-ghost" type="button">重新整理</button>
+        </div>
 
-  <section id="settingsPanel" class="settings" hidden>
-    <h3>⚙ 設定</h3>
-    <div class="setting-card">
-      <h4>Google 帳號綁定</h4>
-      <div id="googleBound" hidden>
-        <img id="googleAvatar" alt=""><div><strong id="googleName"></strong><small id="googleEmail"></small></div>
-        <button id="googleUnbind" class="btn-ghost danger" type="button">解除綁定</button>
-      </div>
-      <p id="googleHint">綁定後會顯示你的 Google 頭像、名稱與信箱。需要先設定你自己的 Google OAuth Client ID（見下方）。</p>
-      <label for="clientIdInput">Google OAuth Client ID</label>
-      <div class="row"><input id="clientIdInput" placeholder="xxxx.apps.googleusercontent.com"><button id="saveClientId" class="btn-ghost" type="button">儲存</button></div>
-      <button id="googleBindBtn" class="btn-google" type="button"><span class="g">G</span> 綁定 Google 帳號</button>
-    </div>
-    <div class="setting-card">
-      <h4>版本更新</h4>
-      <p>目前版本 <strong id="currentVersion">1.1.0</strong>。發布 GitHub Release 或在倉庫放 version.json 後，啟動器會自動彈出更新視窗。</p>
-      <div class="row">
-        <button id="checkUpdateBtn2" class="btn-primary inline" type="button">檢查更新</button>
-        <button id="previewUpdateBtn" class="btn-ghost" type="button">預覽更新彈窗</button>
-      </div>
-    </div>
-  </section>
-  <footer>Ah yoo~ Game · 遊戲檔來自 GitHub：wli504202-tech/Ah-yoo-Game</footer>
+        <section class="library" id="librarySection">
+          <div class="section-head">
+            <div><h3>遊戲庫</h3><p id="librarySource">正在連線 GitHub…</p></div>
+            <button id="refreshGames" class="btn-ghost" type="button">重新整理</button>
+          </div>
+
+          <article id="aiCityCard" class="game-row featured" role="button" tabindex="0" aria-label="查看 AI CITY — 智慧城市詳情">
+            <div class="game-cover"><img src="assets/ai-city-cover.jpg" alt="AI CITY — 智慧城市封面"></div>
+            <div class="game-info">
+              <span class="status-pill">第一款遊戲 · 開發中</span>
+              <h4>AI CITY — 智慧城市</h4>
+              <p>從藍天之上俯瞰高樓林立的智慧城市。點擊這張卡片，可以查看女生與男生一起眺望城市的詳情畫面。</p>
+              <div class="game-meta-line"><span>狀態：製作中</span><span>平台：Windows</span></div>
+              <button id="aiCityDetailBtn" class="btn-primary inline" type="button">查看詳情</button>
+            </div>
+          </article>
+
+          <article id="glitchWorldCard" class="game-row featured glitch" role="button" tabindex="0" aria-label="查看 GLITCH WORLD — 故障世界詳情">
+            <div class="game-cover"><img src="assets/glitch-world-cover.jpg" alt="GLITCH WORLD — 故障世界封面"></div>
+            <div class="game-info">
+              <span class="status-pill glitch-pill">第二款遊戲 · 開發中</span>
+              <h4>GLITCH WORLD — 故障世界</h4>
+              <p>城市被故障感染，顏色錯位、畫面撕裂，像整個世界正在崩潰。點擊卡片，查看女生勇敢伸手拉起男生的詳情畫面。</p>
+              <div class="game-meta-line"><span>狀態：製作中</span><span>平台：Windows</span></div>
+              <button id="glitchWorldDetailBtn" class="btn-primary inline" type="button">查看詳情</button>
+            </div>
+          </article>
+
+          <article id="dreamHotelCard" class="game-row featured dream" role="button" tabindex="0" aria-label="查看 DREAM HOTEL — 夢境旅館詳情">
+            <div class="game-cover"><img src="assets/dream-hotel-cover.jpg" alt="DREAM HOTEL — 夢境旅館封面"></div>
+            <div class="game-info">
+              <span class="status-pill dream-pill">第三款遊戲 · 開發中</span>
+              <h4>DREAM HOTEL — 夢境旅館</h4>
+              <p>粉色夢境旅館開張了，男女主角在櫃檯後微笑迎接客人，周圍都是 Q 版客房。點擊卡片，查看兩人一起在旅館工作的詳情畫面。</p>
+              <div class="game-meta-line"><span>狀態：製作中</span><span>平台：Windows</span></div>
+              <button id="dreamHotelDetailBtn" class="btn-primary inline" type="button">查看詳情</button>
+            </div>
+          </article>
+
+          <div id="gameGrid" class="game-list"></div>
+          <div id="libraryEmpty" class="empty" hidden>
+            <p id="emptyText">目前沒有其他遊戲檔案。</p>
+            <button id="retryGames" class="btn-primary inline" type="button">重試</button>
+          </div>
+          <div id="downloadBar" class="download-bar" hidden><span id="downloadText">下載中…</span><div class="track"><i id="downloadFill"></i></div></div>
+        </section>
+      </section>
+
+      <section id="settingsPanel" class="settings" hidden>
+        <div class="section-head"><div><h3>設定</h3><p>管理你的名稱、頭像、Google 帳號與版本更新。</p></div></div>
+
+        <div class="setting-card">
+          <h4>個人資料</h4>
+          <p id="profileStorageNote">目前使用本地儲存。</p>
+          <div class="profile-editor">
+            <img id="profileAvatarPreview" alt="頭像預覽">
+            <div class="profile-fields">
+              <label for="profileNameInput">顯示名稱</label>
+              <input id="profileNameInput" maxlength="32" placeholder="輸入你想顯示的名稱">
+              <label for="profileAvatarInput">更換頭像</label>
+              <input id="profileAvatarInput" type="file" accept="image/*">
+              <div class="row">
+                <button id="saveProfileBtn" class="btn-primary inline" type="button">儲存個人資料</button>
+                <button id="resetProfileBtn" class="btn-ghost" type="button">恢復預設</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="setting-card">
+          <h4>Google 帳號</h4>
+          <div id="googleBound" hidden>
+            <img id="googleAvatar" alt=""><div><strong id="googleName"></strong><small id="googleEmail"></small></div>
+            <button id="googleUnbind" class="btn-ghost danger" type="button">解除綁定</button>
+          </div>
+          <p id="googleHint">綁定後，名稱與頭像會存到你自己的 Google Drive 應用程式資料夾；啟動器不會讀取你的其他 Drive 檔案。</p>
+          <label for="clientIdInput">Google OAuth Client ID</label>
+          <input id="clientIdInput" placeholder="xxxx.apps.googleusercontent.com" autocomplete="off">
+          <label for="clientSecretInput">Google OAuth Client Secret</label>
+          <input id="clientSecretInput" type="password" placeholder="只會加密存在這台電腦，不要貼到聊天或 GitHub" autocomplete="off">
+          <div class="row">
+            <button id="saveGoogleCredentials" class="btn-ghost" type="button">儲存 Google 設定</button>
+            <button id="googleBindBtn" class="btn-google compact" type="button"><span class="g">G</span> 綁定 Google 帳號</button>
+          </div>
+          <p class="small-note">第一次使用前，請在 Google Cloud 的「API 和服務 → 程式庫」啟用 Google Drive API。Client Secret 只存在這台電腦，不會上傳 GitHub。</p>
+        </div>
+
+        <div class="setting-card">
+          <h4>版本更新</h4>
+          <p>目前版本 <strong id="currentVersion">1.2.0</strong>。GitHub 有新版本時，啟動器會自動跳出更新視窗。</p>
+          <div class="row">
+            <button id="checkUpdateBtn2" class="btn-primary inline" type="button">檢查更新</button>
+            <button id="previewUpdateBtn" class="btn-ghost" type="button">預覽更新彈窗</button>
+            <button id="openRepoBtn" class="btn-ghost" type="button">開啟 GitHub 倉庫</button>
+          </div>
+        </div>
+      </section>
+
+      <footer>Ah yoo~ Game · 遊戲檔來自 GitHub：wli504202-tech/Ah-yoo-Game</footer>
+    </section>
+  </div>
 </main>
+
+<!-- ===== AI CITY 詳情 ===== -->
+<div id="gameDetailModal" class="modal" hidden>
+  <div class="modal-card game-detail-card">
+    <div class="game-detail-image"><img src="assets/ai-city-detail.jpg" alt="女生與男生坐在一起眺望 AI CITY"></div>
+    <div class="game-detail-info">
+      <span class="status-pill">第一款遊戲 · 開發中</span>
+      <h3>AI CITY — 智慧城市</h3>
+      <p>藍天白雲下，女生與男生坐在一起眺望高樓林立的智慧城市。這是阿柚的第一款遊戲，遊戲完成並上傳到 GitHub 後，這裡會出現下載或啟動按鈕。</p>
+      <div class="game-meta-line"><span>狀態：製作中</span><span>平台：Windows</span></div>
+      <div class="modal-btns">
+        <button id="gameDetailClose" class="btn-ghost" type="button">關閉</button>
+        <button class="btn-primary inline" type="button" disabled>敬請期待</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ===== GLITCH WORLD 詳情 ===== -->
+<div id="glitchDetailModal" class="modal" hidden>
+  <div class="modal-card game-detail-card">
+    <div class="game-detail-image"><img src="assets/glitch-world-detail.jpg" alt="被故障感染的女生伸手拉起男生"></div>
+    <div class="game-detail-info">
+      <span class="status-pill glitch-pill">第二款遊戲 · 開發中</span>
+      <h3>GLITCH WORLD — 故障世界</h3>
+      <p>女生和男生都被故障感染，城市也在崩潰。男生快要掉下去時，女生勇敢地把手伸向下面，緊緊拉住他，要把他拉回來。</p>
+      <div class="game-meta-line"><span>狀態：製作中</span><span>平台：Windows</span></div>
+      <div class="modal-btns">
+        <button id="glitchDetailClose" class="btn-ghost" type="button">關閉</button>
+        <button class="btn-primary inline" type="button" disabled>敬請期待</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ===== DREAM HOTEL 詳情 ===== -->
+<div id="dreamDetailModal" class="modal" hidden>
+  <div class="modal-card game-detail-card">
+    <div class="game-detail-image"><img src="assets/dream-hotel-detail.jpg" alt="女生與男生一起在夢境旅館工作"></div>
+    <div class="game-detail-info">
+      <span class="status-pill dream-pill">第三款遊戲 · 開發中</span>
+      <h3>DREAM HOTEL — 夢境旅館</h3>
+      <p>女生和男生一起在夢境旅館內工作：整理櫃檯、準備客房、推著行李車迎接每一位客人。遊戲完成並上傳到 GitHub 後，這裡會出現下載或啟動按鈕。</p>
+      <div class="game-meta-line"><span>狀態：製作中</span><span>平台：Windows</span></div>
+      <div class="modal-btns">
+        <button id="dreamDetailClose" class="btn-ghost" type="button">關閉</button>
+        <button class="btn-primary inline" type="button" disabled>敬請期待</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ===== 登入確認 ===== -->
+<div id="identityModal" class="modal" hidden>
+  <div class="modal-card identity-card">
+    <img id="identityAvatar" alt="帳號頭像">
+    <p class="eyebrow dark">確認帳號</p>
+    <h3>這是你嗎？</h3>
+    <strong id="identityName">玩家</strong>
+    <p id="identitySub">本地帳號</p>
+    <div class="modal-btns center">
+      <button id="identityNo" class="btn-ghost" type="button">不是，返回</button>
+      <button id="identityYes" class="btn-primary inline" type="button">是，進入主頁</button>
+    </div>
+  </div>
+</div>
 
 <!-- ===== 更新彈窗 ===== -->
 <div id="updateModal" class="modal" hidden>
   <div class="modal-card update-card">
-    <div class="update-icon">🚀</div>
-    <span class="badge">NEW VERSION</span>
-    <h3 id="updTitle">Ah yoo~ Game Launcher v1.1</h3>
-    <p class="update-ver"><span id="updFrom">v1.0.0</span> → <strong id="updTo">v1.1</strong></p>
+    <span class="eyebrow dark">NEW VERSION</span>
+    <h3 id="updTitle">Ah yoo~ Game Launcher v1.2</h3>
+    <p class="update-ver"><span id="updFrom">v1.1.0</span> → <strong id="updTo">v1.2</strong></p>
     <p id="updNotes" class="update-notes"></p>
-    <div class="modal-btns">
+    <div class="modal-btns center">
       <button id="updLater" class="btn-ghost" type="button">以後再說</button>
       <button id="updNow" class="btn-primary inline" type="button">立即下載</button>
     </div>
   </div>
 </div>
 
-<!-- ===== Google 說明彈窗 ===== -->
+<!-- ===== Google 設定彈窗 ===== -->
 <div id="googleModal" class="modal" hidden>
   <div class="modal-card">
-    <h3><span class="g">G</span> 設定 Google 綁定</h3>
-    <p>Google 綁定需要你自己的 OAuth Client ID（免費，約 3 分鐘）：</p>
-    <ol>
-      <li>到 Google Cloud Console 建立專案</li>
-      <li>「API 和服務 → 憑證 → 建立憑證 → OAuth 用戶端 ID」</li>
-      <li>應用程式類型選「<strong>桌面應用程式</strong>」（EXE 版）；網頁版選「網頁應用程式」並把本站網址加入授權重新導向 URI</li>
-      <li>把 Client ID 貼到下面，按儲存後再按綁定</li>
-    </ol>
-    <input id="clientIdModalInput" placeholder="xxxx.apps.googleusercontent.com">
+    <h3>設定 Google 登入</h3>
+    <p>Google 電腦版登入需要 Client ID 和 Client Secret。請從你自己的 Google Cloud 用戶端複製貼上；Secret 只會加密存在這台電腦，不會傳給 Muse，也不會上傳 GitHub。</p>
+    <label for="clientIdModalInput">Client ID</label>
+    <input id="clientIdModalInput" placeholder="xxxx.apps.googleusercontent.com" autocomplete="off">
+    <label for="clientSecretModalInput">Client Secret</label>
+    <input id="clientSecretModalInput" type="password" placeholder="貼上 Client Secret" autocomplete="off">
+    <p class="small-note">也請先在 Google Cloud 啟用 Google Drive API，這樣名稱與頭像才能存到你的 Google 帳號。</p>
     <div class="modal-btns">
       <button id="googleModalClose" class="btn-ghost" type="button">取消</button>
-      <button id="googleModalSave" class="btn-primary inline" type="button">儲存並綁定</button>
+      <button id="googleModalSave" class="btn-primary inline" type="button">儲存並登入</button>
     </div>
   </div>
 </div>
