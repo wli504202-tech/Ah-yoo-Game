@@ -1,0 +1,62 @@
+{
+  "author": "Ah yoo~",
+  "build": {
+    "appId": "com.ahyoo.game.launcher",
+    "directories": {
+      "output": "dist"
+    },
+    "extraResources": [
+      {
+        "filter": [
+          "**/*"
+        ],
+        "from": "web",
+        "to": "web"
+      }
+    ],
+    "files": [
+      "src/**/*",
+      "package.json"
+    ],
+    "nsis": {
+      "allowElevation": true,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "deleteAppDataOnUninstall": false,
+      "include": "installer/installer.nsh",
+      "oneClick": false,
+      "perMachine": false,
+      "shortcutName": "Ah yoo~ Game"
+    },
+    "productName": "Ah yoo Game",
+    "win": {
+      "artifactName": "Ah-yoo-Game-Setup-${version}.exe",
+      "icon": "build/icon.ico",
+      "signAndEditExecutable": false,
+      "target": [
+        {
+          "arch": [
+            "x64"
+          ],
+          "target": "nsis"
+        }
+      ]
+    }
+  },
+  "description": "Ah yoo~ Game 啟動器 — 登入、遊戲庫、GitHub 更新與 Google 帳號綁定",
+  "devDependencies": {
+    "electron": "^33.2.1",
+    "electron-builder": "^25.1.8"
+  },
+  "license": "MIT",
+  "main": "src/main.js",
+  "name": "ahyoo-game-launcher",
+  "scripts": {
+    "build:web": "node scripts/build-web.js",
+    "dist": "node scripts/build-web.js && electron-builder --win nsis --x64",
+    "start": "electron .",
+    "postinstall": "node scripts/patch-nsis-linux.js"
+  },
+  "version": "1.0.0"
+}

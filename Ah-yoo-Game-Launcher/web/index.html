@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ah yoo~ Game</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<canvas id="particles"></canvas>
+<div class="glow glow-a"></div><div class="glow glow-b"></div><div class="glow glow-c"></div>
+
+<!-- ===== 登入 ===== -->
+<main id="authView" class="auth-wrap">
+  <section class="auth-card">
+    <div class="auth-visual">
+      <img id="authBg" alt="" src="https://raw.githubusercontent.com/wli504202-tech/gameplay-cloud-Download/main/%E8%83%8C%E6%99%AF%E5%9C%96.png" onerror="this.style.display='none'">
+      <div class="visual-shade"></div>
+      <div class="visual-content">
+        <span class="badge">AHYOO~ GAMER</span>
+        <h1>歡迎來到<br>阿柚的小宇宙</h1>
+        <p>登入後，遊戲庫會顯示你的使用者名稱，下次進站也會自動恢復登入狀態。</p>
+        <ul class="checklist">
+          <li>✓ 遊戲自動帶上你的名稱</li>
+          <li>✓ 重新整理不用再登入一次</li>
+          <li>✓ 密碼雜湊儲存，不存明文</li>
+        </ul>
+      </div>
+    </div>
+    <div class="auth-form">
+      <h2 id="authTitle">歡迎回來</h2>
+      <p class="sub" id="authSub">登入你的本地帳號，繼續探索小宇宙。</p>
+      <div class="tabs" role="tablist">
+        <span id="tabSlider"></span>
+        <button id="tabLogin" class="tab active" type="button">登入</button>
+        <button id="tabRegister" class="tab" type="button">註冊新帳號</button>
+      </div>
+      <form id="authForm" autocomplete="off">
+        <label for="username">使用者名稱</label>
+        <input id="username" maxlength="24" placeholder="2–24 個字元" autocomplete="username">
+        <label for="password">密碼</label>
+        <div class="pw-row">
+          <input id="password" type="password" placeholder="至少 6 個字元" autocomplete="current-password">
+          <button id="togglePw" type="button">顯示</button>
+        </div>
+        <p id="authError" class="error" hidden></p>
+        <button id="authSubmit" class="btn-primary" type="submit">登入</button>
+      </form>
+      <button id="googleLoginBtn" class="btn-google" type="button"><span class="g">G</span> 使用 Google 帳號綁定 / 登入</button>
+      <p class="note">🔒 這是<strong>本地帳號</strong>，只存在這台裝置的瀏覽器，<strong>不是跨裝置帳號</strong>；換裝置或清除瀏覽器資料後需要重新註冊。密碼以 SHA-256＋鹽雜湊儲存，不會以明文存入 localStorage 或 Cookie。</p>
+    </div>
+  </section>
+</main>
+
+<!-- ===== 遊戲介面 ===== -->
+<main id="appView" hidden>
+  <header class="topbar">
+    <div class="brand"><span class="logo">✦</span> Ah yoo~ <em>Game</em><span class="ver" id="verBadge">v1.0.0</span></div>
+    <nav class="top-actions">
+      <button id="checkUpdateBtn" class="btn-ghost" type="button">⟳ 檢查更新</button>
+      <button id="settingsBtn" class="btn-ghost" type="button">⚙ 設定</button>
+      <div class="user-chip">
+        <img id="avatarImg" alt="" src="https://raw.githubusercontent.com/wli504202-tech/gameplay-cloud-Download/main/%E9%A0%AD%E5%83%8F.png" onerror="this.style.display='none'">
+        <div><strong id="displayName">玩家</strong><small id="googleStatus">尚未綁定 Google</small></div>
+      </div>
+      <button id="logoutBtn" class="btn-ghost danger" type="button">登出</button>
+    </nav>
+  </header>
+
+  <section class="hero">
+    <img alt="" src="https://raw.githubusercontent.com/wli504202-tech/gameplay-cloud-Download/main/%E6%AD%A1%E8%BF%8E%E9%81%8A%E7%8E%A9.jpg" onerror="this.style.display='none'">
+    <div class="hero-shade"></div>
+    <div class="hero-content">
+      <span class="badge">AHYOO~ GAME LIBRARY</span>
+      <h2><span id="heroName">玩家</span>，歡迎回來 🎮</h2>
+      <p>遊戲檔案直接從 GitHub 抓取，有新版本時啟動器會自動跳出更新提示。</p>
+      <div class="hero-btns">
+        <button class="btn-primary inline" id="heroRefresh" type="button">重新整理遊戲庫</button>
+        <button class="btn-ghost light" id="openRepoBtn" type="button">開啟 GitHub 倉庫 ↗</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="library">
+    <div class="section-head">
+      <div><h3>🎲 我的遊戲庫</h3><p id="librarySource">正在連線 GitHub…</p></div>
+      <button id="refreshGames" class="btn-ghost" type="button">⟳ 重新整理</button>
+    </div>
+    <div id="downloadBar" class="download-bar" hidden><span id="downloadText">下載中…</span><div class="track"><i id="downloadFill"></i></div></div>
+    <div id="gameGrid" class="game-grid"></div>
+    <div id="libraryEmpty" class="empty" hidden>
+      <p id="emptyText">目前抓不到遊戲檔案。</p>
+      <button id="retryGames" class="btn-primary inline" type="button">重試</button>
+    </div>
+  </section>
+
+  <section id="settingsPanel" class="settings" hidden>
+    <h3>⚙ 設定</h3>
+    <div class="setting-card">
+      <h4>Google 帳號綁定</h4>
+      <div id="googleBound" hidden>
+        <img id="googleAvatar" alt=""><div><strong id="googleName"></strong><small id="googleEmail"></small></div>
+        <button id="googleUnbind" class="btn-ghost danger" type="button">解除綁定</button>
+      </div>
+      <p id="googleHint">綁定後會顯示你的 Google 頭像、名稱與信箱。需要先設定你自己的 Google OAuth Client ID（見下方）。</p>
+      <label for="clientIdInput">Google OAuth Client ID</label>
+      <div class="row"><input id="clientIdInput" placeholder="xxxx.apps.googleusercontent.com"><button id="saveClientId" class="btn-ghost" type="button">儲存</button></div>
+      <button id="googleBindBtn" class="btn-google" type="button"><span class="g">G</span> 綁定 Google 帳號</button>
+    </div>
+    <div class="setting-card">
+      <h4>版本更新</h4>
+      <p>目前版本 <strong id="currentVersion">1.0.0</strong>。發布 GitHub Release 或在倉庫放 version.json 後，啟動器會自動彈出更新視窗。</p>
+      <div class="row">
+        <button id="checkUpdateBtn2" class="btn-primary inline" type="button">檢查更新</button>
+        <button id="previewUpdateBtn" class="btn-ghost" type="button">預覽更新彈窗</button>
+      </div>
+    </div>
+  </section>
+  <footer>Ah yoo~ Game · 遊戲檔來自 GitHub：wli504202-tech/Ah-yoo-Game</footer>
+</main>
+
+<!-- ===== 更新彈窗 ===== -->
+<div id="updateModal" class="modal" hidden>
+  <div class="modal-card update-card">
+    <div class="update-icon">🚀</div>
+    <span class="badge">NEW VERSION</span>
+    <h3>有新版本可以下載！</h3>
+    <p class="update-ver"><span id="updFrom">v1.0.0</span> → <strong id="updTo">v1.0.1</strong></p>
+    <p id="updNotes" class="update-notes"></p>
+    <div class="modal-btns">
+      <button id="updLater" class="btn-ghost" type="button">以後再說</button>
+      <button id="updNow" class="btn-primary inline" type="button">立即下載</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===== Google 說明彈窗 ===== -->
+<div id="googleModal" class="modal" hidden>
+  <div class="modal-card">
+    <h3><span class="g">G</span> 設定 Google 綁定</h3>
+    <p>Google 綁定需要你自己的 OAuth Client ID（免費，約 3 分鐘）：</p>
+    <ol>
+      <li>到 Google Cloud Console 建立專案</li>
+      <li>「API 和服務 → 憑證 → 建立憑證 → OAuth 用戶端 ID」</li>
+      <li>應用程式類型選「<strong>桌面應用程式</strong>」（EXE 版）；網頁版選「網頁應用程式」並把本站網址加入授權重新導向 URI</li>
+      <li>把 Client ID 貼到下面，按儲存後再按綁定</li>
+    </ol>
+    <input id="clientIdModalInput" placeholder="xxxx.apps.googleusercontent.com">
+    <div class="modal-btns">
+      <button id="googleModalClose" class="btn-ghost" type="button">取消</button>
+      <button id="googleModalSave" class="btn-primary inline" type="button">儲存並綁定</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast"></div>
+<script src="config.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
