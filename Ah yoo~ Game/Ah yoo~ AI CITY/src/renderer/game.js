@@ -1,5 +1,5 @@
 'use strict';
-/* AI CITY — 智慧城市 v1.3.0
+/* AI CITY — 智慧城市 v1.4.0
    城市建設 / 經營模擬 / 資源管理 / 居民生活模擬。
    帳號：優先抓 Ah yoo~ Game 啟動器帶入的帳號（名稱、頭像、ID）；
    抓不到時顯示遊戲自己的登入 UI（本地帳號 / Google 綁定）。
@@ -612,6 +612,32 @@ function sfx(kind = 'click') {
     });
   } catch (_) { /* 音效失敗不影響遊戲 */ }
 }
+
+/* Q 版手繪精靈圖（生成素材去背切片） */
+const SPRITES = {};
+for (const n of (typeof Image === 'undefined' ? [] : ['house','apartment','villa','shop','mall','office','bank','hotel','factory','warehouse','school','hospital','police','fire','techlab','space','solar','wind','coal','water','station','port','airport','plaza','park','decor-cactus','decor-palm','decor-mesa','decor-oasis','decor-pavilion','decor-rock','decor-lantern'])) {
+  const img = new Image();
+  img.src = 'assets/sprites/' + n + '.png';
+  SPRITES[n] = img;
+}
+function drawSprite(name, sx, baseY, targetW, night) {
+  const img = SPRITES[name];
+  if (!img || !img.complete || !img.naturalWidth) return false;
+  const w = targetW, h = w * img.naturalHeight / img.naturalWidth;
+  ctx.fillStyle = 'rgba(120,70,35,.3)';
+  ctx.beginPath(); ctx.ellipse(sx + 5 * cam.zoom, baseY - 2 * cam.zoom, w * 0.36, w * 0.11, 0, 0, Math.PI * 2); ctx.fill();
+  if (night) ctx.filter = 'brightness(0.74) saturate(0.92) hue-rotate(-8deg)';
+  ctx.drawImage(img, sx - w / 2, baseY - h, w, h);
+  ctx.filter = 'none';
+  if (night) {
+    const glow = ctx.createRadialGradient(sx, baseY - h * 0.42, 2, sx, baseY - h * 0.42, w * 0.55);
+    glow.addColorStop(0, 'rgba(255,205,110,.34)'); glow.addColorStop(1, 'rgba(255,205,110,0)');
+    ctx.fillStyle = glow;
+    ctx.beginPath(); ctx.arc(sx, baseY - h * 0.42, w * 0.55, 0, Math.PI * 2); ctx.fill();
+  }
+  return true;
+}
+
 const INK = '#4a3550';
 function outline(w = 2.2) { ctx.strokeStyle = INK; ctx.lineWidth = Math.max(1.2, w * cam.zoom); ctx.stroke(); }
 function softShadow(sx, sy, rx) {
@@ -745,189 +771,35 @@ function palmTree(sx, sy, s, night) {
   ctx.lineCap = 'butt';
 }
 function drawBuilding(x, y, cell, night) {
-  const def = CATALOG[cell.type];
   const { sx, sy } = iso(x, y);
   const z = cam.zoom, lv = cell.level || 1;
-  const seed = hash2(x * 13 + 7, y * 29 + 3);
   if (cell.type === 'road') {
     diamond(sx, sy, TILE_W * z, TILE_H * z);
     const g = ctx.createLinearGradient(sx, sy - 16 * z, sx, sy + 16 * z);
-    g.addColorStop(0, night ? '#8a6a58' : '#e6c491'); g.addColorStop(1, night ? '#755741' : '#d9b47e');
+    g.addColorStop(0, night ? '#9a7a5e' : '#ecd3a4'); g.addColorStop(1, night ? '#82644c' : '#dec08e');
     ctx.fillStyle = g; ctx.fill();
-    // 石板路
-    ctx.fillStyle = night ? 'rgba(255,230,190,.28)' : 'rgba(160,110,65,.4)';
+    ctx.fillStyle = night ? 'rgba(255,230,190,.3)' : 'rgba(165,115,70,.38)';
     for (let i = -1; i <= 1; i++) {
-      ctx.beginPath(); ctx.ellipse(sx + i * 19 * z, sy + (i % 2) * 3 * z, 8 * z, 3.6 * z, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(sx + i * 19 * z, sy + (i % 2) * 3 * z, 8.5 * z, 3.8 * z, 0, 0, Math.PI * 2); ctx.fill();
     }
-    if ((x + y) % 3 === 0) { // 路邊小燈籠
-      ctx.strokeStyle = '#7a4a2e'; ctx.lineWidth = 2.6 * z;
-      ctx.beginPath(); ctx.moveTo(sx + 22 * z, sy + 4 * z); ctx.lineTo(sx + 22 * z, sy - 17 * z); ctx.stroke();
-      if (night) {
-        const glow = ctx.createRadialGradient(sx + 22 * z, sy - 20 * z, 1, sx + 22 * z, sy - 20 * z, 30 * z);
-        glow.addColorStop(0, 'rgba(255,205,110,.8)'); glow.addColorStop(1, 'rgba(255,205,110,0)');
-        ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(sx + 22 * z, sy - 20 * z, 30 * z, 0, Math.PI * 2); ctx.fill();
-      }
-      ctx.fillStyle = night ? '#ffd98a' : '#f7e3c2';
-      ctx.beginPath(); ctx.arc(sx + 22 * z, sy - 20 * z, 5 * z, 0, Math.PI * 2); ctx.fill(); outline(1.5);
-    }
+    if ((x + y) % 4 === 0) drawSprite('decor-lantern', sx + 24 * z, sy + 12 * z, 34 * z, night);
     if (weather.kind === '暴雨') {
-      ctx.fillStyle = 'rgba(120,200,220,.55)';
+      ctx.fillStyle = 'rgba(120,210,220,.55)';
       ctx.beginPath(); ctx.ellipse(sx, sy + 3 * z, 17 * z, 6 * z, 0, 0, Math.PI * 2); ctx.fill();
     }
     return;
   }
-  if (cell.type === 'park' || cell.type === 'plaza') {
-    diamond(sx, sy, TILE_W * z * 0.94, TILE_H * z * 0.94);
-    const g = ctx.createLinearGradient(sx, sy - 16 * z, sx, sy + 16 * z);
-    g.addColorStop(0, night ? '#7a9a6a' : '#b5d99a'); g.addColorStop(1, night ? '#5f7f52' : '#93c47c');
-    ctx.fillStyle = g; ctx.fill(); outline(1.6);
-    palmTree(sx - 17 * z, sy + 4 * z, 0.95, night);
-    cactus(sx + 19 * z, sy + 6 * z, 0.8, night);
-    ctx.fillStyle = '#e89bb4';
-    for (let i = 0; i < 5; i++) {
-      ctx.beginPath(); ctx.arc(sx + (hash2(x + i, y) - 0.5) * 44 * z, sy + (hash2(x, y + i) - 0.5) * 16 * z, 2.6 * z, 0, Math.PI * 2); ctx.fill();
-    }
-    if (cell.type === 'plaza') {
-      ctx.fillStyle = '#7fd0d8';
-      ctx.beginPath(); ctx.ellipse(sx, sy + 2 * z, 16 * z, 8 * z, 0, 0, Math.PI * 2); ctx.fill(); outline(1.8);
-      ctx.strokeStyle = 'rgba(255,255,255,.9)'; ctx.lineWidth = 2 * z;
-      const spout = 13 + Math.sin(Date.now() / 300 + x) * 3;
-      ctx.beginPath();
-      ctx.moveTo(sx, sy); ctx.quadraticCurveTo(sx - 7 * z, sy - spout * z, sx - 12 * z, sy + 3 * z);
-      ctx.moveTo(sx, sy); ctx.quadraticCurveTo(sx + 7 * z, sy - spout * z, sx + 12 * z, sy + 3 * z);
-      ctx.stroke();
-    }
-    return;
+  const widths = { house: 96, apartment: 88, villa: 118, shop: 102, mall: 122, office: 92, bank: 112, hotel: 112,
+    factory: 116, warehouse: 112, school: 108, hospital: 112, police: 108, fire: 108, techlab: 110, space: 118,
+    solar: 112, wind: 96, coal: 104, water: 84, station: 118, port: 118, airport: 122, plaza: 116, park: 112 };
+  const w = (widths[cell.type] || 104) * z * (1 + (lv - 1) * 0.1);
+  if (!drawSprite(cell.type, sx, sy + 16 * z, w, night)) {
+    ctx.font = `${34 * z}px sans-serif`; ctx.textAlign = 'center';
+    ctx.fillText(CATALOG[cell.type].ico, sx, sy);
   }
-
-  const tall = clamp((def.h || 30) / 55, 0.55, 2.1);
-  const w = TILE_W * z * (0.66 + Math.min(0.2, tall * 0.08));
-  const bh = (34 + tall * 30) * z * (1 + (lv - 1) * 0.22);
-  softShadow(sx, sy, w * 0.62);
-
-  const bodyColors = {
-    house: '#f7e3c2', apartment: '#f2d5ae', villa: '#fbeed3', shop: '#f7dfba', mall: '#f2d0c0',
-    office: '#e8dcc8', bank: '#f7e8c8', hotel: '#f7dfd0', factory: '#e0c8ae', warehouse: '#e8d3b0',
-    techlab: '#d8e4dd', space: '#e2dcf0', school: '#f7e3c2', hospital: '#fdf3e3', police: '#dfe6f0',
-    fire: '#f7dcc8', solar: '#e8dcc8', wind: '#f2e8d8', coal: '#d8c4ae', water: '#d8ecea',
-    station: '#f2dfc0', port: '#e2d8c0', airport: '#e8e2d8',
-  };
-  const roofColors = {
-    house: '#d97a4e', apartment: '#b5658a', villa: '#c85a6e', shop: '#5da8a0', mall: '#e89bb4',
-    office: '#7a8ab0', bank: '#c9a24a', hotel: '#d97a8a', factory: '#a86a4e', warehouse: '#b08a5e',
-    techlab: '#5da8a0', space: '#8a7ab8', school: '#e07a4a', hospital: '#e89bb4', police: '#6a7ab0',
-    fire: '#d95555', solar: '#4a7ab0', wind: '#e8e0d0', coal: '#7a5a48', water: '#5ab8c9',
-    station: '#c97a52', port: '#7a9ab0', airport: '#9ab0c9',
-  };
-  const body = bodyColors[cell.type] || '#f7e3c2';
-  const roof = roofColors[cell.type] || '#d97a4e';
-
-  if (cell.type === 'wind') {
-    ctx.strokeStyle = '#f2e8d8'; ctx.lineWidth = 7 * z; ctx.lineCap = 'round';
-    ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(sx, sy - bh - 26 * z); ctx.stroke();
-    ctx.strokeStyle = INK; ctx.lineWidth = 1.6 * z;
-    ctx.beginPath(); ctx.moveTo(sx - 3.5 * z, sy); ctx.lineTo(sx - 3.5 * z, sy - bh - 26 * z); ctx.stroke();
-    const t = Date.now() / 700 + x + y, cy = sy - bh - 28 * z;
-    for (let i = 0; i < 3; i++) {
-      const a = t + i * Math.PI * 2 / 3;
-      ctx.fillStyle = '#fdf6e3';
-      ctx.beginPath();
-      ctx.moveTo(sx, cy);
-      ctx.quadraticCurveTo(sx + Math.cos(a + 0.5) * 15 * z, cy + Math.sin(a + 0.5) * 15 * z,
-        sx + Math.cos(a) * 30 * z, cy + Math.sin(a) * 30 * z);
-      ctx.quadraticCurveTo(sx + Math.cos(a - 0.5) * 15 * z, cy + Math.sin(a - 0.5) * 15 * z, sx, cy);
-      ctx.fill(); outline(1.6);
-    }
-    ctx.fillStyle = '#e07a4a';
-    ctx.beginPath(); ctx.arc(sx, cy, 6 * z, 0, Math.PI * 2); ctx.fill(); outline(1.8);
-    ctx.lineCap = 'butt';
-    cactus(sx - 20 * z, sy + 5 * z, 0.7, night);
-    return;
-  }
-  if (cell.type === 'solar') {
-    adobeBody(sx, sy, w * 0.8, bh * 0.5, body, night);
-    ctx.save();
-    ctx.translate(sx, sy - bh * 0.52); ctx.transform(1, 0.3, -0.45, 0.78, 0, 0);
-    ctx.fillStyle = night ? '#3a5a8a' : '#4a86c9';
-    ctx.fillRect(-24 * z, -20 * z, 48 * z, 34 * z);
-    ctx.strokeStyle = INK; ctx.lineWidth = 2 * z; ctx.strokeRect(-24 * z, -20 * z, 48 * z, 34 * z);
-    ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = 1.4 * z;
-    for (let i = 1; i < 4; i++) { ctx.beginPath(); ctx.moveTo(-24 * z + i * 12 * z, -20 * z); ctx.lineTo(-24 * z + i * 12 * z, 14 * z); ctx.stroke(); }
-    ctx.beginPath(); ctx.moveTo(-24 * z, -3 * z); ctx.lineTo(24 * z, -3 * z); ctx.stroke();
-    ctx.restore();
-    archDoor(sx, sy + 2 * z, 15 * z, 24 * z, '#8a5f3d');
-    return;
-  }
-  if (cell.type === 'water') {
-    // 水塔
-    ctx.strokeStyle = '#8a5f3d'; ctx.lineWidth = 5 * z; ctx.lineCap = 'round';
-    for (const dx of [-15, 15]) { ctx.beginPath(); ctx.moveTo(sx + dx * z, sy + 4 * z); ctx.lineTo(sx + dx * 0.55 * z, sy - bh * 0.62); ctx.stroke(); }
-    ctx.lineCap = 'butt';
-    adobeBody(sx, sy - bh * 0.55, w * 0.92, bh * 0.72, '#cfe8e4', night);
-    domeRoof(sx, sy - bh * 0.55 - bh * 0.72, w * 0.92, roof, night, 0.8);
-    roundWindow(sx, sy - bh * 0.92, 7, night, seed);
-    ctx.fillStyle = '#5ab8c9';
-    ctx.beginPath(); ctx.ellipse(sx, sy + 5 * z, 13 * z, 5.5 * z, 0, 0, Math.PI * 2); ctx.fill(); outline(1.6);
-    return;
-  }
-
-  adobeBody(sx, sy, w, bh, body, night);
-  const topY = sy - bh;
-  const coneTypes = ['house', 'villa', 'school', 'fire', 'warehouse', 'factory'];
-  const roofTop = coneTypes.includes(cell.type)
-    ? coneRoof(sx, topY, w, roof, night)
-    : domeRoof(sx, topY, w, roof, night, tall > 1.4 ? 1.15 : 0.95);
-
-  // 門窗
-  archDoor(sx, sy + 3 * z, Math.min(19 * z, w * 0.34), Math.min(34 * z, bh * 0.52), '#8a5f3d');
-  const rows = clamp(Math.floor(bh / (30 * z)), 1, 4);
-  for (let r = 0; r < rows; r++) {
-    const wy = topY + 20 * z + r * 27 * z;
-    if (wy > sy - 26 * z) break;
-    roundWindow(sx - w * 0.27, wy, 6.5, night, hash2(x + r, y));
-    roundWindow(sx + w * 0.27, wy, 6.5, night, hash2(x, y + r));
-    if (w > 52 * z && r % 2 === 0) roundWindow(sx, wy - 8 * z, 5.5, night, hash2(x + r * 3, y + 1));
-  }
-  // 店面遮陽篷
-  if (['shop', 'mall', 'hotel', 'bank'].includes(cell.type)) {
-    awning(sx, sy - Math.min(40 * z, bh * 0.58), w * 0.92, '#fdf6e3', shade(roof, 1));
-  }
-  // 特殊標誌
-  if (cell.type === 'hospital') {
-    ctx.fillStyle = '#e64555';
-    ctx.fillRect(sx - 3.5 * z, roofTop - 15 * z, 7 * z, 20 * z);
-    ctx.fillRect(sx - 10 * z, roofTop - 8.5 * z, 20 * z, 7 * z);
-  }
-  if (cell.type === 'factory' || cell.type === 'coal') {
-    ctx.fillStyle = '#a86a4e';
-    ctx.beginPath();
-    ctx.moveTo(sx + w * 0.22, topY + 6 * z); ctx.lineTo(sx + w * 0.26, topY - 34 * z);
-    ctx.lineTo(sx + w * 0.42, topY - 34 * z); ctx.lineTo(sx + w * 0.46, topY + 6 * z);
-    ctx.closePath(); ctx.fill(); outline(1.8);
-    for (let i = 0; i < 3; i++) {
-      const t = (Date.now() / 1100 + i / 3 + seed) % 1;
-      ctx.fillStyle = `rgba(255,250,240,${0.75 * (1 - t)})`;
-      ctx.beginPath(); ctx.arc(sx + w * 0.34 + t * 18 * z, topY - 40 * z - t * 26 * z, (6 + t * 10) * z, 0, Math.PI * 2); ctx.fill();
-    }
-  }
-  if (['techlab', 'space', 'office', 'bank'].includes(cell.type)) {
-    ctx.strokeStyle = INK; ctx.lineWidth = 2 * z;
-    ctx.beginPath(); ctx.moveTo(sx + w * 0.3, roofTop + 6 * z); ctx.lineTo(sx + w * 0.3, roofTop - 20 * z); ctx.stroke();
-    ctx.fillStyle = (Math.floor(Date.now() / 600) % 2) ? '#ff8a7a' : '#ffd98a';
-    ctx.beginPath(); ctx.arc(sx + w * 0.3, roofTop - 23 * z, 4 * z, 0, Math.PI * 2); ctx.fill(); outline(1.4);
-  }
-  if (cell.type === 'station' || cell.type === 'airport' || cell.type === 'port') {
-    ctx.fillStyle = '#f2b544';
-    ctx.beginPath(); ctx.arc(sx, roofTop - 8 * z, 7 * z, 0, Math.PI * 2); ctx.fill(); outline(1.8);
-    ctx.fillStyle = INK; ctx.font = `bold ${11 * z}px sans-serif`; ctx.textAlign = 'center';
-    ctx.fillText(cell.type === 'airport' ? '✈' : cell.type === 'port' ? '⚓' : '🚉', sx, roofTop - 4 * z);
-  }
-  // 門前小裝飾
-  if (seed > 0.45) cactus(sx - w * 0.62, sy + 6 * z, 0.62, night);
-  else palmTree(sx + w * 0.6, sy + 6 * z, 0.72, night);
   if (lv > 1) {
-    ctx.fillStyle = '#f2b544'; ctx.font = `bold ${13 * z}px sans-serif`; ctx.textAlign = 'center';
-    ctx.fillText('★'.repeat(lv - 1), sx, roofTop - 14 * z);
+    ctx.fillStyle = '#f2b544'; ctx.font = `bold ${14 * z}px sans-serif`; ctx.textAlign = 'center';
+    ctx.fillText('★'.repeat(lv - 1), sx, sy - w * 0.92);
   }
 }
 function draw() {
@@ -976,8 +848,15 @@ function draw() {
     else if (c.theme === 'port' && (x < 3 || y > GRID - 4)) { gg.addColorStop(0, '#8ad8d8'); gg.addColorStop(1, '#5ab8c9'); }
     else { gg.addColorStop(0, night ? (hv > .5 ? '#b08868' : '#a67c5e') : (hv > .5 ? '#f7e0b4' : '#f2d6a4')); gg.addColorStop(1, night ? '#94704f' : '#e8c491'); }
     ctx.fillStyle = gg; ctx.fill();
-    ctx.strokeStyle = locked ? 'rgba(120,70,40,.35)' : 'rgba(180,130,80,.22)'; ctx.lineWidth = 1; ctx.stroke();
+    ctx.strokeStyle = locked ? 'rgba(120,70,40,.28)' : 'rgba(180,130,80,.1)'; ctx.lineWidth = 1; ctx.stroke();
     if (!locked && c.theme !== 'space') {
+      // 沙粒質感
+      ctx.fillStyle = night ? 'rgba(255,225,190,.16)' : 'rgba(190,140,85,.28)';
+      for (let i = 0; i < 4; i++) {
+        const px = sx + (hash2(x * 7 + i, y * 3) - 0.5) * 46 * cam.zoom;
+        const py = sy + (hash2(x * 3, y * 7 + i) - 0.5) * 20 * cam.zoom;
+        ctx.beginPath(); ctx.ellipse(px, py, 2.6 * cam.zoom, 1.2 * cam.zoom, 0, 0, Math.PI * 2); ctx.fill();
+      }
       // 沙地裂紋與小石
       if (hv > 0.55) {
         ctx.strokeStyle = night ? 'rgba(90,60,45,.5)' : 'rgba(175,125,75,.5)'; ctx.lineWidth = Math.max(1, 1.3 * cam.zoom);
@@ -986,13 +865,13 @@ function draw() {
         ctx.lineTo(cx0 - 2 * cam.zoom, cy0 + 3 * cam.zoom); ctx.lineTo(cx0 + 5 * cam.zoom, cy0 - 2 * cam.zoom);
         ctx.lineTo(cx0 + 11 * cam.zoom, cy0 + 2 * cam.zoom); ctx.stroke();
       }
-      if (!c.grid[y][x] && hv > 0.9) cactus(sx, sy + 6 * cam.zoom, 0.85, night);
-      else if (!c.grid[y][x] && hv > 0.82) {
-        ctx.fillStyle = night ? '#8a7468' : '#c9a888';
-        ctx.beginPath(); ctx.ellipse(sx, sy + 3 * cam.zoom, 11 * cam.zoom, 6 * cam.zoom, 0, 0, Math.PI * 2); ctx.fill(); outline(1.4);
-        ctx.beginPath(); ctx.ellipse(sx + 8 * cam.zoom, sy + 5 * cam.zoom, 7 * cam.zoom, 4 * cam.zoom, 0, 0, Math.PI * 2); ctx.fill(); outline(1.2);
-      } else if (!c.grid[y][x] && hv < 0.07) palmTree(sx, sy + 6 * cam.zoom, 0.9, night);
+      if (!c.grid[y][x] && hv > 0.93) drawSprite('decor-oasis', sx, sy + 14 * cam.zoom, 104 * cam.zoom, night);
+      else if (!c.grid[y][x] && hv > 0.88) drawSprite('decor-cactus', sx, sy + 12 * cam.zoom, 74 * cam.zoom, night);
+      else if (!c.grid[y][x] && hv > 0.83) drawSprite('decor-palm', sx, sy + 12 * cam.zoom, 80 * cam.zoom, night);
+      else if (!c.grid[y][x] && hv > 0.79) drawSprite('decor-rock', sx, sy + 12 * cam.zoom, 82 * cam.zoom, night);
+      else if (!c.grid[y][x] && hv < 0.014) drawSprite('decor-pavilion', sx, sy + 14 * cam.zoom, 96 * cam.zoom, night);
     }
+    if (locked && hv > 0.94 && c.theme !== 'space') drawSprite('decor-mesa', sx, sy + 16 * cam.zoom, 118 * cam.zoom, night);
     if (weather.kind === '暴雨' && !locked && hv > 0.72) {
       ctx.fillStyle = 'rgba(120,210,220,.55)';
       ctx.beginPath(); ctx.ellipse(sx, sy + 2 * cam.zoom, 18 * cam.zoom, 6.5 * cam.zoom, 0, 0, Math.PI * 2); ctx.fill();
