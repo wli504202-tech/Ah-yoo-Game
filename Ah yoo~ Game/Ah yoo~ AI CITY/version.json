@@ -3,13 +3,13 @@
   "downloadFolder": "download/ai-city",
   "executable": "AI CITY.exe",
   "gameId": "ai-city",
-  "installer": "AI-CITY-Setup-1.4.0.exe",
+  "installer": "AI-CITY-Setup-1.5.0.exe",
   "name": "AI CITY — 智慧城市",
-  "notes": "Q 版手繪精靈圖全面取代向量方塊：26 種建築與沙漠裝飾皆為生成素材去背切片，沙地質感、綠洲仙人掌峽谷裝飾、夜晚暖燈。",
-  "releaseTag": "v1.4.0_AI_CITY",
+  "notes": "UI 按鈕全面 Q 版化：手繪圖示按鈕、建築卡換 3D 精靈圖、居民換 Q 版人物與駱駝車、效能優化、修復應用程式圖示。",
+  "releaseTag": "v1.5.0_AI_CITY",
   "silentInstallArgs": [
     "/S"
   ],
-  "version": "1.4.0",
-  "zip": "AI-CITY-Windows-1.4.0.zip"
+  "version": "1.5.0",
+  "zip": "AI-CITY-Windows-1.5.0.zip"
 }

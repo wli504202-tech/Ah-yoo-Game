@@ -24,13 +24,15 @@
       "oneClick": false,
       "perMachine": false,
       "runAfterFinish": true,
-      "shortcutName": "AI CITY"
+      "shortcutName": "AI CITY",
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico"
     },
     "productName": "AI CITY",
     "win": {
       "artifactName": "AI-CITY-Setup-${version}.exe",
       "icon": "build/icon.ico",
-      "signAndEditExecutable": false,
+      "signAndEditExecutable": true,
       "target": [
         {
           "arch": [
@@ -55,5 +57,5 @@
     "start": "electron .",
     "test": "node scripts/test-sim.js"
   },
-  "version": "1.4.0"
+  "version": "1.5.0"
 }

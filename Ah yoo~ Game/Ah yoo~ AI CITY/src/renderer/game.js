@@ -1,5 +1,5 @@
 'use strict';
-/* AI CITY — 智慧城市 v1.4.0
+/* AI CITY — 智慧城市 v1.5.0
    城市建設 / 經營模擬 / 資源管理 / 居民生活模擬。
    帳號：優先抓 Ah yoo~ Game 啟動器帶入的帳號（名稱、頭像、ID）；
    抓不到時顯示遊戲自己的登入 UI（本地帳號 / Google 綁定）。
@@ -556,7 +556,7 @@ function tick() {
 /* ---------------- 畫面渲染（2.5D 等角） ---------------- */
 const canvas = $('cityCanvas'), ctx = canvas.getContext('2d');
 function resizeCanvas() {
-  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  const dpr = Math.min(1.25, window.devicePixelRatio || 1);
   canvas.width = innerWidth * dpr; canvas.height = innerHeight * dpr;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 }
@@ -615,7 +615,7 @@ function sfx(kind = 'click') {
 
 /* Q 版手繪精靈圖（生成素材去背切片） */
 const SPRITES = {};
-for (const n of (typeof Image === 'undefined' ? [] : ['house','apartment','villa','shop','mall','office','bank','hotel','factory','warehouse','school','hospital','police','fire','techlab','space','solar','wind','coal','water','station','port','airport','plaza','park','decor-cactus','decor-palm','decor-mesa','decor-oasis','decor-pavilion','decor-rock','decor-lantern'])) {
+for (const n of (typeof Image === 'undefined' ? [] : ['house','apartment','villa','shop','mall','office','bank','hotel','factory','warehouse','school','hospital','police','fire','techlab','space','solar','wind','coal','water','station','port','airport','plaza','park','decor-cactus','decor-palm','decor-mesa','decor-oasis','decor-pavilion','decor-rock','decor-lantern','char-girl','char-boy','char-elder','char-merchant','char-farmer','char-kid','char-guard','char-cart'])) {
   const img = new Image();
   img.src = 'assets/sprites/' + n + '.png';
   SPRITES[n] = img;
@@ -626,9 +626,19 @@ function drawSprite(name, sx, baseY, targetW, night) {
   const w = targetW, h = w * img.naturalHeight / img.naturalWidth;
   ctx.fillStyle = 'rgba(120,70,35,.3)';
   ctx.beginPath(); ctx.ellipse(sx + 5 * cam.zoom, baseY - 2 * cam.zoom, w * 0.36, w * 0.11, 0, 0, Math.PI * 2); ctx.fill();
-  if (night) ctx.filter = 'brightness(0.74) saturate(0.92) hue-rotate(-8deg)';
-  ctx.drawImage(img, sx - w / 2, baseY - h, w, h);
-  ctx.filter = 'none';
+  let src = img;
+  if (night) {
+    if (!img._night) {
+      const off = document.createElement('canvas');
+      off.width = img.naturalWidth; off.height = img.naturalHeight;
+      const octx = off.getContext('2d');
+      octx.filter = 'brightness(0.74) saturate(0.92) hue-rotate(-8deg)';
+      octx.drawImage(img, 0, 0);
+      img._night = off;
+    }
+    src = img._night;
+  }
+  ctx.drawImage(src, sx - w / 2, baseY - h, w, h);
   if (night) {
     const glow = ctx.createRadialGradient(sx, baseY - h * 0.42, 2, sx, baseY - h * 0.42, w * 0.55);
     glow.addColorStop(0, 'rgba(255,205,110,.34)'); glow.addColorStop(1, 'rgba(255,205,110,0)');
@@ -819,8 +829,6 @@ function draw() {
     ctx.fillStyle = color; ctx.beginPath();
     ctx.moveTo(mx, my); ctx.lineTo(mx + mw * 0.12, my - mh); ctx.lineTo(mx + mw * 0.82, my - mh);
     ctx.lineTo(mx + mw, my); ctx.closePath(); ctx.fill();
-    ctx.fillStyle = 'rgba(255,240,214,.35)';
-    ctx.fillRect(mx + mw * 0.12, my - mh, mw * 0.7, mh * 0.16);
   };
   const horizon = innerHeight * 0.34;
   mesa(-60, horizon + 90, 430, 130, night ? 'rgba(90,60,90,.55)' : 'rgba(217,141,95,.5)');
@@ -912,16 +920,16 @@ function draw() {
     }
     if (weather.kind === '熱浪') { ctx.fillStyle = 'rgba(255,140,60,.13)'; ctx.fillRect(0, 0, innerWidth, innerHeight); }
   }
-  drawMinimap();
+  if (!draw._mm || Date.now() - draw._mm > 600) { draw._mm = Date.now(); drawMinimap(); }
 }
 function updateAgents(night) {
   const c = city();
   const roads = [];
   for (let y = 0; y < GRID; y++) for (let x = 0; x < GRID; x++) if (c.grid[y][x]?.type === 'road') roads.push({ x, y });
-  const want = clamp(Math.round(c.pop / 60), 0, 42);
+  const want = clamp(Math.round(c.pop / 70), 0, 26);
   while (agents.length < want && roads.length) {
     const r = roads[Math.floor(Math.random() * roads.length)];
-    agents.push({ x: r.x, y: r.y, tx: r.x, ty: r.y, color: ['#ff6b7a', '#3ea6ff', '#ffc93c', '#37d99a', '#f2f2f2'][Math.floor(Math.random() * 5)], car: Math.random() < 0.55 });
+    agents.push({ x: r.x, y: r.y, tx: r.x, ty: r.y, kind: ['char-girl','char-boy','char-elder','char-merchant','char-farmer','char-kid','char-guard'][Math.floor(Math.random() * 7)], car: Math.random() < 0.3, phase: Math.random() * 6 });
   }
   agents = agents.slice(0, Math.max(want, 0));
   for (const a of agents) {
@@ -932,21 +940,14 @@ function updateAgents(night) {
     }
     a.x += (a.tx - a.x) * 0.06; a.y += (a.ty - a.y) * 0.06;
     const { sx, sy } = iso(a.x, a.y);
-    if (a.car) {
-      ctx.fillStyle = a.color;
-      ctx.beginPath(); ctx.roundRect(sx - 9 * cam.zoom, sy - 8 * cam.zoom, 18 * cam.zoom, 9 * cam.zoom, 4 * cam.zoom); ctx.fill();
-      ctx.fillStyle = 'rgba(20,30,55,.9)'; ctx.fillRect(sx - 5 * cam.zoom, sy - 12 * cam.zoom, 10 * cam.zoom, 6 * cam.zoom);
-      if (night) {
-        ctx.strokeStyle = 'rgba(255,214,120,.55)'; ctx.lineWidth = 3 * cam.zoom;
-        ctx.beginPath(); ctx.moveTo(sx - 26 * cam.zoom, sy - 3 * cam.zoom); ctx.lineTo(sx + 9 * cam.zoom, sy - 4 * cam.zoom); ctx.stroke();
-        ctx.strokeStyle = 'rgba(255,95,110,.5)';
-        ctx.beginPath(); ctx.moveTo(sx - 26 * cam.zoom, sy + 1 * cam.zoom); ctx.lineTo(sx - 9 * cam.zoom, sy); ctx.stroke();
-        ctx.fillStyle = 'rgba(255,240,170,.95)'; ctx.beginPath(); ctx.arc(sx + 10 * cam.zoom, sy - 4 * cam.zoom, 2.8 * cam.zoom, 0, Math.PI * 2); ctx.fill();
-      }
-    } else {
-      ctx.fillStyle = a.color; ctx.beginPath(); ctx.arc(sx, sy - 9 * cam.zoom, 4 * cam.zoom, 0, Math.PI * 2); ctx.fill();
-      ctx.fillRect(sx - 2.4 * cam.zoom, sy - 6 * cam.zoom, 4.8 * cam.zoom, 8 * cam.zoom);
-    }
+    const bob = Math.abs(Math.sin(Date.now() / 180 + a.phase)) * 3 * cam.zoom;
+    const flip = (a.tx - a.ty) < (a.x - a.y) ? -1 : 1;
+    ctx.save();
+    ctx.translate(sx, sy + 8 * cam.zoom - bob);
+    ctx.scale(flip, 1);
+    ctx.translate(-sx, -(sy + 8 * cam.zoom - bob));
+    drawSprite(a.car ? 'char-cart' : a.kind, sx, sy + 8 * cam.zoom - bob, (a.car ? 58 : 34) * cam.zoom, night);
+    ctx.restore();
   }
 }
 function drawMinimap() {
@@ -1041,15 +1042,15 @@ function renderBuildItems() {
   const box = $('buildItems');
   if (currentCat === '工具') {
     box.innerHTML = `
-      <button class="build-item ${selectedTool === 'bulldoze' ? 'selected' : ''}" data-tool="bulldoze"><div class="ico">🧨</div><b>拆除</b><span>退還 30%</span><small>點建築拆除</small></button>
-      <button class="build-item" data-tool="inspect"><div class="ico">🔍</div><b>查看</b><span>免費</span><small>點建築看資訊</small></button>
-      <button class="build-item" data-tool="center"><div class="ico">🎯</div><b>回到市中心</b><span>免費</span><small>重置視角</small></button>`;
+      <button class="build-item ${selectedTool === 'bulldoze' ? 'selected' : ''}" data-tool="bulldoze"><div class="ico"><img src="assets/sprites/decor-rock.png" alt=""></div><b>拆除</b><span>退還 30%</span><small>點建築拆除</small></button>
+      <button class="build-item" data-tool="inspect"><div class="ico"><img src="assets/sprites/ui-advisor.png" alt=""></div><b>查看</b><span>免費</span><small>點建築看資訊</small></button>
+      <button class="build-item" data-tool="center"><div class="ico"><img src="assets/sprites/ui-city.png" alt=""></div><b>回到市中心</b><span>免費</span><small>重置視角</small></button>`;
   } else {
     box.innerHTML = Object.entries(CATALOG).filter(([, d]) => d.cat === currentCat).map(([type, def]) => {
       const isUnlocked = unlocked(def);
       const lockText = def.unlock?.pop ? `人口 ${def.unlock.pop} 解鎖` : def.unlock?.level ? `城市 Lv.${def.unlock.level} 解鎖` : '';
       return `<button class="build-item ${selectedTool === type ? 'selected' : ''} ${isUnlocked ? '' : 'locked'}" data-build="${type}" title="${esc(def.desc)}">
-        <div class="ico">${def.ico}</div><b>${def.name}</b><span>$${fmt(buildCost(def))}</span>
+        <div class="ico"><img src="assets/sprites/${type === 'road' ? 'decor-lantern' : type}.png" alt=""></div><b>${def.name}</b><span>$${fmt(buildCost(def))}</span>
         <small>${isUnlocked ? `維護 $${def.upkeep}/月` : '🔒 ' + lockText}</small></button>`;
     }).join('');
   }
