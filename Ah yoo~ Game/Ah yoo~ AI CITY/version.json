@@ -3,13 +3,13 @@
   "downloadFolder": "download/ai-city",
   "executable": "AI CITY.exe",
   "gameId": "ai-city",
-  "installer": "AI-CITY-Setup-1.1.0.exe",
+  "installer": "AI-CITY-Setup-1.3.0.exe",
   "name": "AI CITY — 智慧城市",
-  "notes": "視覺大更新：統一深藍×智慧青×商業金母題、建築玻璃帷幕與屋頂細節、夜景燈光與車流軌跡、地面質感與積水、建造粒子與音效；UI 資訊層級重排；新手引導、市長檔案與決策日誌；事件後果預告與設施覆蓋；AI 顧問（本機分析＋可填第三方 API 保存於帳號）。",
-  "releaseTag": "v1.1.0_AI_CITY",
+  "notes": "版面全面重寫：沙漠可愛風（奶油沙地、深紫面板、圓頂帳篷土坯建築、仙人掌與峽谷台地），UI/地圖/建築全部換新，遊戲內版本號同步。",
+  "releaseTag": "v1.3.0_AI_CITY",
   "silentInstallArgs": [
     "/S"
   ],
-  "version": "1.1.0",
-  "zip": "AI-CITY-Windows-1.1.0.zip"
+  "version": "1.3.0",
+  "zip": "AI-CITY-Windows-1.3.0.zip"
 }
