@@ -1,5 +1,5 @@
 {
-  "version": "1.4.2",
-  "downloadUrl": "https://github.com/wli504202-tech/Ah-yoo-Game/releases/download/v1.4.2/Ah-yoo-Game-Setup-1.4.2.exe",
-  "notes": "● 快照版（Pre-release），測試中\n● 修復更新安裝檔放在 download 被占用：改下載到 Windows 下載資料夾，自動更新安裝後自動刪除安裝檔\n● AI CITY 有 ZIP 優先 ZIP，沒有時 EXE 自動安裝到 download/ai-city/installed，不再沿用 D:\\AI CITY\n● 遊戲更新會下載新檔案自動安裝，不使用舊檔案，也不用手動刪除"
+  "downloadUrl": "https://github.com/wli504202-tech/Ah-yoo-Game/releases/download/v1.5.0/Ah-yoo-Game-Setup-1.5.0.exe",
+  "notes": "● 正式版\n● 修復 AI CITY EXE 更新裝到啟動器資料夾外：直接解出安裝包到 download/ai-city/installed，不再沿用舊路徑或被含空白路徑截斷\n● 修復主程式圖示變回初始圖：安裝檔、桌面捷徑與主程式使用同一張圖示\n● AI CITY 有 ZIP 優先 ZIP；更新會下載新檔案自動安裝，不使用舊檔案，也不用手動刪除",
+  "version": "1.5.0"
 }

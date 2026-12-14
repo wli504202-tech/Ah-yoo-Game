@@ -6,15 +6,15 @@ Windows 遊戲啟動器：本地登入、Google 登入、側邊欄主頁、遊�
 
 - **登入 / 註冊**：使用者名稱 2–24 字元、密碼至少 6 字元。登入後會先跳出「這是你嗎？」確認帳號頭像與名稱，按「是，進入主頁」才進入主頁。本地帳號密碼以 SHA-256＋鹽雜湊儲存，不存明文。
 - **主頁**：左側欄選單，右側為歡迎區與遊戲列表；每款遊戲以「左圖片、右名稱與介紹」的橫向卡片顯示。第一款遊戲「AI CITY — 智慧城市」使用 4:3 藍天俯瞰城市封面；點擊卡片會開啟左側 9:16 男女角色眺望城市的詳情彈窗，角色仿造頭像人物。第二款「GLITCH WORLD — 故障世界」使用 4:3 故障城市封面，詳情圖為兩人被故障感染、女生伸手拉起男生。第三款「DREAM HOTEL — 夢境旅館」使用 4:3 粉框櫃檯封面與 Q 版客房，詳情圖為兩人一起在旅館工作。
-- **AI CITY 下載與更新（v1.4.2）**：第一款遊戲「AI CITY — 智慧城市」已開放。啟動器會抓 GitHub Release「Ah yoo~ Game - AI CITY」（例如 Tag `v1.0.0_AI_CITY`），有免安裝 ZIP 時優先下載 ZIP 到 `download/ai-city/` 並解壓到 `installed/`；只有 EXE 安裝檔時也會下載到 `download/ai-city/`，再靜默安裝並強制指定到 `download/ai-city/installed/`，不會沿用上次記住的 `D:\AI CITY` 等路徑。依序顯示「下載中… → 安裝中… → 開始遊戲」，安裝後尋找 `AI CITY.exe`。已安裝版本會記錄在 `download/game-state.json`；GitHub 有更高版本時，卡片與詳情會顯示「有新的資料需要更新」，並像啟動器更新一樣彈出 Release 說明，詳情下方按鈕改為「更新遊戲」，點擊後顯示「更新中… → 更新成功 → 啟動遊戲」。ZIP 更新會先完整解壓到暫存區並驗證主程式，成功後才換掉舊版；EXE 更新會先備份舊 `installed/`，新版安裝並驗證成功後才刪除舊版，不需要手動刪檔案。
+- **AI CITY 下載與更新（v1.5.0 正式版）**：第一款遊戲「AI CITY — 智慧城市」已開放。啟動器會抓 GitHub Release「Ah yoo~ Game - AI CITY」（例如 Tag `v1.0.0_AI_CITY`），有免安裝 ZIP 時優先下載 ZIP 到 `download/ai-city/` 並解壓到 `installed/`；只有 EXE 安裝檔時也會下載到 `download/ai-city/`，啟動器會先直接解出安裝包內容到暫存區，驗證 `AI CITY.exe` 後換進 `download/ai-city/installed/`；解不出來才靜默安裝並強制指定路徑，不會沿用上次記住的 `D:\AI CITY`，也不會因啟動器路徑含空白被截斷而裝到資料夾外面。依序顯示「下載中… → 安裝中… → 開始遊戲」，安裝後尋找 `AI CITY.exe`。已安裝版本會記錄在 `download/game-state.json`；GitHub 有更高版本時，卡片與詳情會顯示「有新的資料需要更新」，並像啟動器更新一樣彈出 Release 說明，詳情下方按鈕改為「更新遊戲」，點擊後顯示「更新中… → 更新成功 → 啟動遊戲」。ZIP 更新會先完整解壓到暫存區並驗證主程式，成功後才換掉舊版；EXE 更新會先在暫存區驗證新版，換版時備份舊 `installed/`，成功後才刪除舊版，不需要手動刪檔案。
 - **GitHub 抓檔**：圖片仍從 `wli504202-tech/gameplay-cloud-Download` 用 GitHub raw URL 載入；遊戲庫也會抓 `wli504202-tech/Ah-yoo-Game` 倉庫「Ah yoo~ Game」資料夾裡的其他遊戲檔。遊戲下載到啟動器專案資料夾的 `download/`；啟動器自己的更新安裝檔改下載到 Windows「下載」資料夾，避免安裝時被啟動器目錄占用，安裝完成後自動刪除安裝檔。啟動器原始碼放在 `Ah-yoo-Game` 倉庫的 `Ah-yoo-Game-Launcher/` 資料夾。
 - **帳號帶入遊戲**：登入成功後，啟動器會把顯示名稱、頭像、ID、信箱與帳號類型寫入 `%APPDATA%\Ah yoo~\launcher-session.json`，啟動 AI CITY 時再以 `--ahyoo-account=<base64url JSON>` 與環境變數帶入；不傳密碼、Client Secret 或 Google token。登出時會刪除 session 檔。若頭像是很長的 data URL，啟動器不會把完整帳號塞進 Windows 啟動參數，避免 `spawn ENAMETOOLONG`，改讓遊戲讀 session 檔。
-- **更新彈窗**：啟動時自動檢查啟動器新版本，有新版彈出「以後再說 / 立即下載」。啟動器只認 `Ah-yoo-Game-Setup-*.exe` 或純版本 Tag（例如 `v1.4.2`）的 Release，不會把 AI CITY Release 誤認成啟動器更新。設定區可手動檢查，也可「預覽更新彈窗」。
+- **更新彈窗**：啟動時自動檢查啟動器新版本，有新版彈出「以後再說 / 立即下載」。啟動器只認 `Ah-yoo-Game-Setup-*.exe` 或純版本 Tag（例如 `v1.5.0`）的 Release，不會把 AI CITY Release 誤認成啟動器更新。設定區可手動檢查，也可「預覽更新彈窗」。
 - **Google 登入 / 綁定（v1.3.0）**：更改 Google 登入方式。點擊後會開啟 `https://ahyoo-gamer-v3.pages.dev/#/outh-account`，網站可使用目前已在網頁上登入的帳號，或讓玩家改用其他 Google 帳號；登入完成後網站回傳一次性 code 給啟動器，啟動器接收後完成登入。玩家不需要 Client Secret。名稱與頭像可修改；若網站回傳 Google token，資料可同步到使用者自己的 Drive 應用程式資料夾，否則先存在本機。
 
 ## 安裝方式
 
-1. 執行 `Ah-yoo-Game-Setup-1.4.2.exe`。
+1. 執行 `Ah-yoo-Game-Setup-1.5.0.exe`。
 2. 選擇**為自己安裝 / 所有人**。
 3. **選擇安裝路徑**（可改到任意資料夾）。
 4. 檢查 `download`：沒有下載檔案就直接下一步；已有檔案時，選擇**移除全部**或**保留儲存檔案**。
@@ -76,13 +76,16 @@ src/renderer/          登入+遊戲介面（EXE 與網頁共用）
 web/                   網頁版產出（build:web 產生）
 download/               遊戲下載與安裝位置（安裝後建立；啟動器更新改放 Windows「下載」資料夾）
 installer/installer.nsh NSIS 自訂頁（download 檢查、選應用程式版 / 網頁版）
-build/icon.ico         安裝包圖示
+build/icon.ico         安裝包與主程式圖示
+build/tools/7za.exe    解出 EXE 安裝包內容用，隨啟動器一起打包
+scripts/patch-icon.js  打包時把圖示嵌入主程式 EXE
+scripts/prepare-tools.js 打包前準備 build/tools/7za.exe
 ```
 
 ## 新手教學：怎麼用（一步一步）
 
 ### 我是玩家，怎麼安裝和玩？
-1. 下載 `Ah-yoo-Game-Setup-1.4.2.exe`，點兩下執行。
+1. 下載 `Ah-yoo-Game-Setup-1.5.0.exe`，點兩下執行。
 2. 如果 Windows 跳出藍色警告「Windows 已保護您的電腦」，按「其他資訊」→「仍要執行」（這是因為沒有買程式碼簽章證書，不是病毒）。
 3. 安裝精靈依序選：為自己安裝／所有人 → **安裝路徑**（可以改到 D 槽等任意資料夾）→ download 已有檔案時選移除全部／保留儲存檔案 → **應用程式版或網頁版**（不確定就選應用程式版）→ 安裝。
 4. 打開桌面上的「Ah yoo~ Game」，第一次先按「註冊新帳號」，自己取一個使用者名稱和密碼（這是存在你電腦裡的本地帳號，不用信箱、不用錢）。
@@ -90,7 +93,7 @@ build/icon.ico         安裝包圖示
 
 ### 我是作者，怎麼放遊戲、發新版本？
 1. AI CITY 新版本：在 `Ah-yoo-Game` 倉庫建立 Release，標題寫 `Ah yoo~ Game - AI CITY`，Tag 寫 `v1.1.0_AI_CITY` 這種格式，附上新版 Setup EXE 與 Windows ZIP，更新內容寫在 Release 說明。已安裝舊版的玩家會看到「有新的資料需要更新」與「更新遊戲」。
-2. 啟動器新版本：改 `package.json` 和 `src/renderer/config.js` 的版本號，執行 `npm run dist` 打包，把新的 `Ah-yoo-Game-Setup-x.x.x.exe` 用 GitHub Release 發布（Tag 寫 `v1.4.2` 這種純版本格式），玩家下次打開啟動器就會跳更新彈窗。
+2. 啟動器新版本：改 `package.json` 和 `src/renderer/config.js` 的版本號，執行 `npm run dist` 打包，把新的 `Ah-yoo-Game-Setup-x.x.x.exe` 用 GitHub Release 發布（Tag 寫 `v1.5.0` 這種純版本格式），玩家下次打開啟動器就會跳更新彈窗。
 3. Google 登入：網站需先完成 `outh-account` 頁面與 `/api/outh-account/exchange`；完成後玩家點 Google 登入會開啟網站選帳號，再自動回啟動器，不需要 Client Secret。
 
 ## 免費範圍說明
@@ -99,4 +102,4 @@ build/icon.ico         安裝包圖示
 - **Google OAuth Client ID**：免費申請。
 - **本地帳號系統**：存在玩家自己的電腦，**不用租伺服器、不用資料庫**，完全免費。
 - **唯一可能要錢的是 Windows 程式碼簽章證書**（約每年數千元起）：不買也能正常安裝使用，只是 Windows SmartScreen 可能跳「未知發行者」警告，玩家按「仍要執行」即可。等以後玩家變多再考慮買就好。
-- 註：本安裝包在 Linux 上打包（免 wine 修正見 `scripts/patch-nsis-linux.js`），安裝程式本身有自訂圖示；主程式 exe 圖示在 Linux 無 wine 時維持 Electron 預設圖示，在 Windows 上執行 `npm run dist` 打包則會自動換上自訂圖示，功能不受影響。
+- 註：本安裝包在 Linux 上打包（免 wine 修正見 `scripts/patch-nsis-linux.js`），打包流程會先產出 `win-unpacked`，用 `scripts/patch-icon.js` 把自訂圖示嵌入主程式 EXE，再打 NSIS 安裝包；安裝檔、桌面捷徑與主程式使用同一張圖示。

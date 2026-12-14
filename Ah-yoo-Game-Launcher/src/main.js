@@ -12,6 +12,9 @@ function createWindow() {
     width: 1280, height: 800, minWidth: 1024, minHeight: 680,
     backgroundColor: '#0d1017', autoHideMenuBar: true, show: false,
     title: 'Ah yoo~ Game',
+    icon: app.isPackaged
+      ? path.join(process.resourcesPath, 'icon.png')
+      : path.join(__dirname, '..', 'build', 'icon.png'),
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false },
   });
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
@@ -34,7 +37,9 @@ ipcMain.handle('shell:open', (_e, url) => { if (/^https:\/\//.test(url)) shell.o
    安裝成功後會自動刪除該安裝檔。
    遊戲仍下載到啟動器專案資料夾的 download/<game-id>/：
    - 有 ZIP 時優先下載 ZIP，解壓到 download/<game-id>/installed/
-   - 只有 EXE 安裝檔時，靜默安裝並強制指定到同一個 installed/
+   - 只有 EXE 安裝檔時，先直接解出安裝包內容到同一個 installed/；
+     解不出來才靜默安裝並強制指定路徑，避免安裝程式沿用舊路徑
+     或把含空白的路徑截斷，裝到啟動器資料夾外面
    AI CITY 從 GitHub Release「Ah yoo~ Game - AI CITY」抓最新版，
    並在 game-state.json 記錄已安裝版本。 */
 function projectDir() {
@@ -164,7 +169,7 @@ function findExecutable(dir, depth = 0, preferredName = '') {
     if (exact) return path.join(dir, exact.name);
   }
   const exes = entries
-    .filter((e) => e.isFile() && /\.exe$/i.test(e.name) && !/unins|setup|install/i.test(e.name))
+    .filter((e) => e.isFile() && /\.exe$/i.test(e.name) && !/unins|setup|install|elevate|createdump/i.test(e.name))
     .map((e) => path.join(dir, e.name))
     .sort((a, b) => fs.statSync(b).size - fs.statSync(a).size);
   if (exes.length && !preferredName) return exes[0];
@@ -219,10 +224,117 @@ function runAndWait(file, args = [], options = {}) {
     });
     child.once('error', reject);
     child.once('exit', (code) => {
-      if (code) reject(new Error(`${path.basename(file)} 執行失敗（結束代碼 ${code}）`));
-      else resolve(code ?? 0);
+      const exitCode = code ?? 0;
+      const allowed = options.allowedExitCodes || [0];
+      if (!allowed.includes(exitCode)) {
+        reject(new Error(`${path.basename(file)} 執行失敗（結束代碼 ${exitCode}）`));
+      } else {
+        resolve(exitCode);
+      }
     });
   });
+}
+function bundled7zaPath() {
+  const candidates = app.isPackaged
+    ? [path.join(process.resourcesPath, 'tools', '7za.exe')]
+    : [
+        path.join(__dirname, '..', 'build', 'tools', '7za.exe'),
+        path.join(__dirname, '..', 'node_modules', '7zip-bin', 'win', 'x64', '7za.exe'),
+      ];
+  return candidates.find((candidate) => fs.existsSync(candidate)) || '';
+}
+function findExactExecutable(dir, executableName, depth = 0) {
+  if (!dir || !executableName || depth > 4 || !fs.existsSync(dir)) return '';
+  const entries = fs.readdirSync(dir, { withFileTypes: true });
+  const exact = entries.find(
+    (e) => e.isFile() && e.name.toLowerCase() === executableName.toLowerCase(),
+  );
+  if (exact) return path.join(dir, exact.name);
+  for (const entry of entries.filter((e) => e.isDirectory())) {
+    const found = findExactExecutable(path.join(dir, entry.name), executableName, depth + 1);
+    if (found) return found;
+  }
+  return '';
+}
+function findFileByNames(dir, names, depth = 0) {
+  if (!dir || depth > 4 || !fs.existsSync(dir)) return '';
+  const wanted = new Set(names.map((name) => name.toLowerCase()));
+  const entries = fs.readdirSync(dir, { withFileTypes: true });
+  const exact = entries.find((e) => e.isFile() && wanted.has(e.name.toLowerCase()));
+  if (exact) return path.join(dir, exact.name);
+  for (const entry of entries.filter((e) => e.isDirectory())) {
+    const found = findFileByNames(path.join(dir, entry.name), names, depth + 1);
+    if (found) return found;
+  }
+  return '';
+}
+function hasUsableExecutable(dir, executableName) {
+  if (executableName) return !!findExactExecutable(dir, executableName);
+  return !!findExecutable(dir, 0, '');
+}
+async function tryExtractInstallerPackage(file, dir, executableName) {
+  if (process.platform !== 'win32') return '';
+  const sevenZip = bundled7zaPath();
+  if (!sevenZip) return '';
+
+  const staging = path.join(dir, '.installed-staging');
+  const appStaging = path.join(dir, '.installed-app');
+  fs.rmSync(staging, { recursive: true, force: true });
+  fs.rmSync(appStaging, { recursive: true, force: true });
+  fs.mkdirSync(staging, { recursive: true });
+
+  try {
+    // electron-builder 的 NSIS 安裝包內含 app-64.7z，7za 能直接解出
+    // 遊戲檔案。直接解到暫存區再換進 installed/，就不會被安裝程式
+    // 記住的舊路徑或含空白路徑解析問題帶到啟動器資料夾外面。
+    // 7za 對 NSIS 外殼可能回傳 1（警告：封存後還有資料），只要主程式
+    // 有正確解出就視為成功。
+    await runAndWait(sevenZip, ['x', '-y', `-o${staging}`, file], {
+      windowsHide: true,
+      allowedExitCodes: [0, 1],
+    });
+    if (hasUsableExecutable(staging, executableName)) return staging;
+
+    const appPackage = findFileByNames(staging, [
+      'app-64.7z',
+      'app-32.7z',
+      'app-arm64.7z',
+      'app.7z',
+    ]);
+    if (!appPackage) return '';
+
+    fs.mkdirSync(appStaging, { recursive: true });
+    await runAndWait(sevenZip, ['x', '-y', `-o${appStaging}`, appPackage], {
+      windowsHide: true,
+      allowedExitCodes: [0, 1],
+    });
+    return hasUsableExecutable(appStaging, executableName) ? appStaging : '';
+  } catch (_) {
+    return '';
+  }
+}
+function replaceInstalledDirectory(dir, staging, executableName) {
+  const target = path.join(dir, 'installed');
+  const backup = path.join(dir, '.installed-backup');
+  fs.rmSync(backup, { recursive: true, force: true });
+  let movedOldInstall = false;
+  try {
+    if (fs.existsSync(target)) {
+      fs.renameSync(target, backup);
+      movedOldInstall = true;
+    }
+    fs.renameSync(staging, target);
+    fs.rmSync(backup, { recursive: true, force: true });
+    return findExecutable(target, 0, executableName);
+  } catch (err) {
+    if (!fs.existsSync(target) && movedOldInstall && fs.existsSync(backup)) {
+      try { fs.renameSync(backup, target); } catch (_) {}
+    }
+    if (/EPERM|EBUSY|EACCES/i.test(String(err.code || err.message))) {
+      throw new Error('遊戲檔案正在使用中，請先關閉遊戲再更新');
+    }
+    throw err;
+  }
 }
 async function installDownloadedFile(file, gameId, executableName = '') {
   const ext = path.extname(file).toLowerCase();
@@ -278,8 +390,27 @@ async function installDownloadedFile(file, gameId, executableName = '') {
 
     // EXE 安裝檔也要自動安裝到 download/<game-id>/installed/，
     // 不能讓它沿用上次記住的路徑（例如 D:\AI CITY），否則啟動器
-    // 會在 download 裡找到舊主程式並誤以為已更新。先把舊 installed
-    // 移到備份區，安裝並驗證成功後才刪除；失敗就還原舊版。
+    // 會在 download 裡找到舊主程式並誤以為已更新。先直接解出
+    // 安裝包內容到暫存區並驗證主程式，成功後才換掉舊版；只有
+    // 解不出來的安裝包才退回靜默安裝。失敗就還原舊版。
+    if (ext === '.exe') {
+      const extractedDir = await tryExtractInstallerPackage(file, dir, executableName);
+      if (extractedDir) {
+        try {
+          const installedExecutable = replaceInstalledDirectory(dir, extractedDir, executableName);
+          if (!installedExecutable) {
+            throw new Error(`安裝包已解壓，但沒有把遊戲主程式安裝到 ${target}`);
+          }
+          return installedExecutable;
+        } finally {
+          fs.rmSync(path.join(dir, '.installed-staging'), { recursive: true, force: true });
+          fs.rmSync(path.join(dir, '.installed-app'), { recursive: true, force: true });
+        }
+      }
+      fs.rmSync(path.join(dir, '.installed-staging'), { recursive: true, force: true });
+      fs.rmSync(path.join(dir, '.installed-app'), { recursive: true, force: true });
+    }
+
     fs.rmSync(backup, { recursive: true, force: true });
     let movedOldInstall = false;
     try {
@@ -294,8 +425,10 @@ async function installDownloadedFile(file, gameId, executableName = '') {
           windowsHide: false,
         });
       } else {
-        // NSIS 的 /D 必須是最後一個參數，且路徑含空白時也不能加引號。
-        await runAndWait(file, ['/S', `/D=${target}`], {
+        // electron-builder 的 NSIS 會再用 StdUtils 解析 /D，路徑含
+        // 空白（例如 D:\Ah yoo Game\...）時必須加引號，否則只會
+        // 讀到空白前的片段，裝到啟動器資料夾外面。/D 仍放最後。
+        await runAndWait(file, ['/S', `/D="${target}"`], {
           windowsHide: false,
           windowsVerbatimArguments: true,
         });
@@ -303,7 +436,7 @@ async function installDownloadedFile(file, gameId, executableName = '') {
 
       const installedExecutable = findExecutable(target, 0, executableName);
       if (!installedExecutable) {
-        throw new Error('安裝程式已結束，但沒有把遊戲主程式安裝到 download 資料夾');
+        throw new Error(`安裝程式已結束，但沒有把遊戲主程式安裝到 ${target}`);
       }
       fs.rmSync(backup, { recursive: true, force: true });
       return installedExecutable;

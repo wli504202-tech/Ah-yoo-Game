@@ -12,6 +12,18 @@
         ],
         "from": "web",
         "to": "web"
+      },
+      {
+        "filter": [
+          "7za.exe",
+          "7ZIP-BIN-LICENSE.txt"
+        ],
+        "from": "build/tools",
+        "to": "tools"
+      },
+      {
+        "from": "build/icon.png",
+        "to": "icon.png"
       }
     ],
     "files": [
@@ -25,6 +37,8 @@
       "createStartMenuShortcut": true,
       "deleteAppDataOnUninstall": false,
       "include": "installer/installer.nsh",
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico",
       "oneClick": false,
       "perMachine": false,
       "shortcutName": "Ah yoo~ Game",
@@ -51,17 +65,19 @@
   },
   "description": "Ah yoo~ Game 啟動器 — 登入、遊戲庫、GitHub 更新與 Google 帳號綁定",
   "devDependencies": {
+    "7zip-bin": "^5.2.0",
     "electron": "^33.2.1",
-    "electron-builder": "^25.1.8"
+    "electron-builder": "^25.1.8",
+    "resedit": "^1.7.2"
   },
   "license": "MIT",
   "main": "src/main.js",
   "name": "ahyoo-game-launcher",
   "scripts": {
     "build:web": "node scripts/build-web.js",
-    "dist": "node scripts/build-web.js && electron-builder --win nsis --x64",
+    "dist": "node scripts/prepare-tools.js && node scripts/build-web.js && electron-builder --win dir --x64 && node scripts/patch-icon.js && electron-builder --win nsis --x64 --prepackaged dist/win-unpacked",
     "start": "electron .",
     "postinstall": "node scripts/patch-nsis-linux.js"
   },
-  "version": "1.4.2"
+  "version": "1.5.0"
 }
