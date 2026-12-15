@@ -1,7 +1,7 @@
 // ===== Ah yoo~ Game 設定（之後改這裡就好）=====
 window.AHYOO_CONFIG = {
   appName: "Ah yoo~ Game",
-  appVersion: "1.5.0",
+  appVersion: "1.5.1",
   githubOwner: "wli504202-tech",
   githubRepo: "Ah-yoo-Game",
   githubBranch: "main",

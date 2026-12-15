@@ -578,6 +578,7 @@ async function handleGameAction(gameId, source, button) {
       releaseTitle: aiCityRelease.title,
       executableName: 'AI CITY.exe',
       expectedSha256: aiCityRelease.sha256 || '',
+      expectedSize: aiCityRelease.size || 0,
     };
   } else if (!file) {
     file = findFeaturedGameFile(gameId);
@@ -707,9 +708,10 @@ if (window.ahyooNative?.onDownloadProgress) window.ahyooNative.onDownloadProgres
       ? `更新成功：${p.filename || ''}`
       : `安裝完成：${p.filename || ''}`;
   } else {
+    const speed = p.speedBps > 0 ? ` · ${fmtSize(p.speedBps)}/s` : '';
     const progress = p.percent >= 0
-      ? `${p.percent}%（${fmtSize(p.done)} / ${fmtSize(p.total)}）`
-      : fmtSize(p.done);
+      ? `${p.percent}%（${fmtSize(p.done)} / ${fmtSize(p.total)}${speed}）`
+      : `${fmtSize(p.done)}${speed}`;
     $('downloadText').textContent = operation === 'update'
       ? `更新中… 下載 ${progress}`
       : `下載中… ${progress}`;
@@ -784,6 +786,8 @@ async function checkForUpdate(manual) {
           notes: rel.body || rel.name || '',
           downloadUrl: asset.browser_download_url,
           filename: asset.name,
+          size: asset.size || 0,
+          sha256: String(asset.digest || '').replace(/^sha256:/i, ''),
         });
       }
     }
@@ -857,6 +861,8 @@ $('updNow').onclick = async () => {
       kind: 'update',
       autoInstall: true,
       version: pendingUpdate.version || '',
+      expectedSize: pendingUpdate.size || 0,
+      expectedSha256: pendingUpdate.sha256 || '',
     });
   } catch (e) {
     toast('更新下載失敗：' + (e.message || e));

@@ -183,6 +183,61 @@ function versionFromFilename(filename = '') {
   const match = String(filename).match(/(\d+\.\d+\.\d+)/);
   return match ? match[1] : '';
 }
+function parseVersionValue(value) {
+  const match = String(value || '').match(/(\d+)\.(\d+)\.(\d+)/);
+  return match ? `${match[1]}.${match[2]}.${match[3]}` : '';
+}
+function readJsonVersion(file) {
+  try {
+    const data = JSON.parse(fs.readFileSync(file, 'utf8'));
+    return parseVersionValue(data.version);
+  } catch (_) {
+    return '';
+  }
+}
+// 舊版遊戲還沒有 version.json 時，從 Electron app.asar 裡的
+// package.json 讀版本，讓使用者手動更新後啟動器也認得新版。
+function readAsarPackageVersion(asarPath) {
+  let fd;
+  try {
+    fd = fs.openSync(asarPath, 'r');
+    const head = Buffer.alloc(16);
+    if (fs.readSync(fd, head, 0, 16, 0) < 16) return '';
+    const headerSize = head.readUInt32LE(4);
+    if (!headerSize || headerSize > 64 * 1024 * 1024) return '';
+    const header = Buffer.alloc(headerSize);
+    fs.readSync(fd, header, 0, headerSize, 8);
+    const jsonLength = header.readUInt32LE(4);
+    const tree = JSON.parse(header.toString('utf8', 8, 8 + jsonLength));
+    const file = tree?.files?.['package.json'];
+    if (!file || file.unpacked || !file.size || file.size > 1024 * 1024) return '';
+    const data = Buffer.alloc(file.size);
+    fs.readSync(fd, data, 0, file.size, 8 + headerSize + Number(file.offset || 0));
+    return parseVersionValue(JSON.parse(data.toString('utf8')).version);
+  } catch (_) {
+    return '';
+  } finally {
+    if (fd !== undefined) try { fs.closeSync(fd); } catch (_) {}
+  }
+}
+// 已安裝版本以遊戲資料夾裡的實際檔案為準，不只看啟動器自己的
+// game-state.json 紀錄：使用者手動下載新版安裝進 installed/ 後，
+// 啟動器要能自己認出已經是最新版，不再誤提示更新。
+function detectInstalledGameVersion(dir, executablePath) {
+  const installedDir = path.join(dir, 'installed');
+  const exeDir = executablePath ? path.dirname(executablePath) : '';
+  const candidates = [];
+  for (const base of [installedDir, exeDir]) {
+    if (!base) continue;
+    candidates.push(readJsonVersion(path.join(base, 'version.json')));
+    candidates.push(readJsonVersion(path.join(base, 'resources', 'version.json')));
+    candidates.push(readAsarPackageVersion(path.join(base, 'resources', 'app.asar')));
+    candidates.push(readJsonVersion(path.join(base, 'package.json')));
+  }
+  const found = candidates.filter(Boolean);
+  if (!found.length) return '';
+  return found.sort((a, b) => compareVersions(b, a))[0];
+}
 function getGameState(gameId) {
   const id = safeSegment(gameId, 'game');
   const saved = loadGameStates()[id] || {};
@@ -198,6 +253,21 @@ function getGameState(gameId) {
   const status = executablePath
     ? 'installed'
     : packagePath ? 'downloaded' : 'not-downloaded';
+  const detectedVersion = status === 'installed'
+    ? detectInstalledGameVersion(dir, executablePath)
+    : '';
+  const version = detectedVersion || saved.version || versionFromFilename(packagePath);
+  // 手動更新後把偵測到的實際版本寫回紀錄，之後判斷就一致。
+  if (detectedVersion && detectedVersion !== saved.version) {
+    try {
+      saveGameState(id, {
+        status,
+        executablePath,
+        executableName: preferredName,
+        version: detectedVersion,
+      });
+    } catch (_) {}
+  }
   return {
     gameId: id,
     status,
@@ -205,7 +275,8 @@ function getGameState(gameId) {
     packagePath,
     executablePath,
     executableName: preferredName,
-    version: saved.version || versionFromFilename(packagePath),
+    version,
+    versionSource: detectedVersion ? 'installed-files' : 'launcher-record',
     releaseTag: saved.releaseTag || '',
     releaseTitle: saved.releaseTitle || '',
     downloadDir: dir,
@@ -503,6 +574,146 @@ ipcMain.handle('game:launch', async (_e, { gameId, account } = {}) => {
   return { launched: true, path: target, accountId: launcherAccount?.id || '', accountTransport };
 });
 
+/* 下載器：大檔案用多條連線分段下載（GitHub Release 資產支援
+   Range），避免單條連線被限速時只剩 KB/s；伺服器不支援分段
+   或分段失敗時，自動退回單連線。進度最多每 150ms 送一次，
+   不再每個 chunk 都送 IPC 拖慢下載。 */
+async function downloadToFile(url, part, baseProgress, expectedSha256, expectedSize) {
+  let done = 0;
+  let total = Number(expectedSize) || 0;
+  let lastSentAt = 0;
+  let lastSentDone = 0;
+  let speedBps = 0;
+  const report = (force = false) => {
+    const now = Date.now();
+    if (!force && now - lastSentAt < 150) return;
+    if (lastSentAt && now > lastSentAt) {
+      const instant = (done - lastSentDone) / ((now - lastSentAt) / 1000);
+      speedBps = speedBps ? speedBps * 0.6 + instant * 0.4 : instant;
+    }
+    lastSentAt = now;
+    lastSentDone = done;
+    sendDownloadProgress({
+      ...baseProgress,
+      done,
+      total,
+      percent: total ? Math.min(100, Math.round(done / total * 100)) : -1,
+      speedBps: Math.round(speedBps),
+    });
+  };
+  const headers = {
+    'User-Agent': 'Ah-yoo-Game-Launcher',
+    'Accept-Encoding': 'identity',
+  };
+  const verifyHash = async () => {
+    if (!expectedSha256) return;
+    const hash = crypto.createHash('sha256');
+    for await (const chunk of fs.createReadStream(part, { highWaterMark: 1024 * 1024 })) {
+      hash.update(chunk);
+    }
+    if (hash.digest('hex').toLowerCase() !== String(expectedSha256).toLowerCase()) {
+      throw new Error('下載檔案驗證失敗，請重新下載');
+    }
+  };
+
+  async function downloadSingle() {
+    done = 0;
+    const res = await fetch(url, { redirect: 'follow', headers });
+    if (!res.ok || !res.body) throw new Error('下載失敗 HTTP ' + res.status);
+    total = Number(res.headers.get('content-length') || 0) || total;
+    const out = fs.createWriteStream(part, { highWaterMark: 1024 * 1024 });
+    try {
+      for await (const chunk of res.body) {
+        done += chunk.length;
+        if (!out.write(chunk)) await new Promise((resolve) => out.once('drain', resolve));
+        report();
+      }
+      await new Promise((resolve, reject) => out.end((err) => err ? reject(err) : resolve()));
+    } catch (err) {
+      out.destroy();
+      throw err;
+    }
+    report(true);
+  }
+
+  async function downloadParallel() {
+    // 先用 1 byte 的 Range 請求確認伺服器支援分段並取得總大小。
+    const probe = await fetch(url, {
+      redirect: 'follow',
+      headers: { ...headers, Range: 'bytes=0-0' },
+    });
+    if (probe.status !== 206) {
+      try { await probe.body?.cancel(); } catch (_) {}
+      return false;
+    }
+    const range = String(probe.headers.get('content-range') || '');
+    const probedTotal = Number(range.split('/')[1] || 0);
+    try { await probe.body?.cancel(); } catch (_) {}
+    if (!probedTotal || probedTotal < 8 * 1024 * 1024) return false;
+    total = probedTotal;
+
+    const connections = 6;
+    const chunkSize = Math.ceil(total / connections);
+    const handle = await fs.promises.open(part, 'w');
+    try {
+      await handle.truncate(total);
+      const workers = [];
+      for (let i = 0; i < connections; i++) {
+        const start = i * chunkSize;
+        const end = Math.min(total - 1, start + chunkSize - 1);
+        if (start > end) break;
+        workers.push((async () => {
+          let lastError;
+          for (let attempt = 0; attempt < 3; attempt++) {
+            let written = 0;
+            try {
+              const res = await fetch(url, {
+                redirect: 'follow',
+                headers: { ...headers, Range: `bytes=${start}-${end}` },
+              });
+              if (res.status !== 206 || !res.body) throw new Error('分段下載失敗 HTTP ' + res.status);
+              for await (const chunk of res.body) {
+                await handle.write(chunk, 0, chunk.length, start + written);
+                written += chunk.length;
+                done += chunk.length;
+                report();
+              }
+              if (written !== end - start + 1) throw new Error('分段下載不完整');
+              return;
+            } catch (err) {
+              lastError = err;
+              done -= written;
+              if (attempt < 2) await new Promise((resolve) => setTimeout(resolve, 800 * (attempt + 1)));
+            }
+          }
+          throw lastError;
+        })());
+      }
+      await Promise.all(workers);
+    } finally {
+      await handle.close();
+    }
+    if (done !== total) throw new Error('下載不完整，請重新下載');
+    report(true);
+    return true;
+  }
+
+  try {
+    let parallelOk = false;
+    try {
+      parallelOk = await downloadParallel();
+    } catch (_) {
+      parallelOk = false;
+    }
+    if (!parallelOk) await downloadSingle();
+    await verifyHash();
+  } catch (err) {
+    try { fs.unlinkSync(part); } catch (_) {}
+    throw err;
+  }
+  return { done, total };
+}
+
 ipcMain.handle('download:start', async (_e, options = {}) => {
   const {
     url,
@@ -516,6 +727,7 @@ ipcMain.handle('download:start', async (_e, options = {}) => {
     releaseTitle = '',
     executableName = '',
     expectedSha256 = '',
+    expectedSize = 0,
   } = options;
   if (!/^https:\/\//.test(url || '')) throw new Error('只允許 https 下載');
   const safe = safeSegment(filename, kind === 'update' ? 'Ah-yoo-Game-Setup.exe' : 'download');
@@ -525,34 +737,8 @@ ipcMain.handle('download:start', async (_e, options = {}) => {
   const baseProgress = { kind, gameId, filename: safe, phase: 'downloading', operation, version };
   sendDownloadProgress({ ...baseProgress, done: 0, total: 0, percent: 0 });
 
-  const res = await fetch(url, { redirect: 'follow' });
-  if (!res.ok || !res.body) throw new Error('下載失敗 HTTP ' + res.status);
-  const total = Number(res.headers.get('content-length') || 0);
-  let done = 0;
-  const hash = expectedSha256 ? crypto.createHash('sha256') : null;
-  const out = fs.createWriteStream(part);
-  try {
-    for await (const chunk of res.body) {
-      done += chunk.length;
-      if (hash) hash.update(chunk);
-      if (!out.write(chunk)) await new Promise((resolve) => out.once('drain', resolve));
-      sendDownloadProgress({
-        ...baseProgress,
-        done,
-        total,
-        percent: total ? Math.min(100, Math.round(done / total * 100)) : -1,
-      });
-    }
-    await new Promise((resolve, reject) => out.end((err) => err ? reject(err) : resolve()));
-    if (hash && hash.digest('hex').toLowerCase() !== String(expectedSha256).toLowerCase()) {
-      throw new Error('下載檔案驗證失敗，請重新下載');
-    }
-    fs.renameSync(part, dest);
-  } catch (err) {
-    out.destroy();
-    try { fs.unlinkSync(part); } catch (_) {}
-    throw err;
-  }
+  const { done, total } = await downloadToFile(url, part, baseProgress, expectedSha256, expectedSize);
+  fs.renameSync(part, dest);
 
   sendDownloadProgress({ ...baseProgress, done, total: total || done, percent: 100, phase: autoInstall ? 'installing' : 'downloaded' });
 
