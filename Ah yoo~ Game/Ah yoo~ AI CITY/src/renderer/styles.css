@@ -244,3 +244,13 @@ input[type=checkbox]{width:20px;height:20px;accent-color:var(--terra)}
 .btn.primary{background:linear-gradient(180deg,#ffb35c,#e07a2e)!important;color:#fff8ec!important;border-color:#8a4a1e!important;box-shadow:0 4px 0 #8a4a1e,inset 0 2px 0 #ffe2b8!important}
 .speed-btns button{border:2px solid #7a4a2e;border-radius:999px;background:linear-gradient(180deg,#fff8e6,#f7dfae);box-shadow:0 3px 0 #7a4a2e;font-weight:800;cursor:pointer}
 .speed-btns button.active{background:linear-gradient(180deg,#ffb35c,#e07a2e);color:#fff}
+
+/* 按鈕 3D 按壓感：懸停放大、按下壓下去 */
+#sideTabs button,#buildCats button,.build-item,.btn,.speed-btns button,.world-btn{
+  transition:transform .07s ease,box-shadow .07s ease,filter .07s ease!important;will-change:transform}
+#sideTabs button:hover,#buildCats button:hover,.btn:hover,.speed-btns button:hover,.world-btn:hover{
+  transform:translateY(-3px) scale(1.07)!important;filter:brightness(1.05)}
+.build-item:hover{transform:translateY(-5px) scale(1.06)!important;filter:brightness(1.04)}
+#sideTabs button:active,#buildCats button:active,.btn:active,.speed-btns button:active,.world-btn:active{
+  transform:translateY(4px) scale(.95)!important;box-shadow:0 0 0 #7a4a2e,inset 0 3px 8px rgba(90,50,20,.45)!important;filter:brightness(.96)}
+.build-item:active{transform:translateY(4px) scale(.95)!important;box-shadow:0 0 0 #a8763e,inset 0 3px 8px rgba(90,50,20,.45)!important}

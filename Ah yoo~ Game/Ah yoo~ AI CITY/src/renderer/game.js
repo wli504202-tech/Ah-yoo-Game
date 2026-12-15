@@ -1,5 +1,5 @@
 'use strict';
-/* AI CITY — 智慧城市 v1.6.0
+/* AI CITY — 智慧城市 v1.6.1
    城市建設 / 經營模擬 / 資源管理 / 居民生活模擬。
    帳號：優先抓 Ah yoo~ Game 啟動器帶入的帳號（名稱、頭像、ID）；
    抓不到時顯示遊戲自己的登入 UI（本地帳號 / Google 綁定）。
@@ -693,41 +693,63 @@ function musicTick() {
   }
   musicStep++;
 }
+const MUSIC_CLOUD = 'https://raw.githubusercontent.com/wli504202-tech/gameplay-cloud-Download/main/ai-city%20music/';
+const MUSIC_DAY = [1,2,3,4].map((i) => MUSIC_CLOUD + encodeURIComponent(`AI-city 主題曲(${i}).ogg`));
+const MUSIC_NIGHT = [1,2,3,4].map((i) => MUSIC_CLOUD + encodeURIComponent(`AI-city 主題曲-夜晚(${i}).ogg`));
+let musicMode = null, musicIdx = Math.floor(Math.random() * 4), musicFailures = 0;
+let musicModeSince = 0;
+function currentMusicMode() {
+  // 白天主題曲播 10 分鐘、夜晚主題曲播 10 分鐘，輪替播放
+  if (!musicMode) return 'day';
+  if (Date.now() - musicModeSince >= 10 * 60 * 1000) return musicMode === 'day' ? 'night' : 'day';
+  return musicMode;
+}
+function playCloudTrack() {
+  if (S?.settings?.music === false) return;
+  const list = musicMode === 'night' ? MUSIC_NIGHT : MUSIC_DAY;
+  try {
+    if (!bgmEl) {
+      bgmEl = new Audio();
+      bgmEl.preload = 'auto';
+      bgmEl.onended = () => { musicIdx = (musicIdx + 1) % 4; playCloudTrack(); };
+      bgmEl.onerror = () => {
+        musicFailures++;
+        if (musicFailures >= 4) { bgmEl = null; startProceduralMusic(); return; }
+        musicIdx = (musicIdx + 1) % 4; playCloudTrack();
+      };
+    }
+    bgmEl.src = list[musicIdx];
+    bgmEl.volume = (S?.settings?.musicVol ?? 0.5) * 0.75;
+    bgmEl.play().then(() => { musicFailures = 0; }).catch(() => { /* 等使用者互動後再播 */ });
+  } catch (_) { startProceduralMusic(); }
+}
 function startMusic() {
   if (S?.settings?.music === false) return;
-  if (!ensureAudio()) return;
-  if (!bgmTried) {
-    bgmTried = true;
-    try {
-      bgmEl = new Audio('assets/music/bgm.mp3');
-      bgmEl.loop = true;
-      bgmEl.volume = (S?.settings?.musicVol ?? 0.5) * 0.7;
-      bgmEl.play().then(() => { /* 有音樂檔案就用檔案 */ })
-        .catch(() => { bgmEl = null; startProceduralMusic(); });
-      bgmEl.onerror = () => { bgmEl = null; startProceduralMusic(); };
-      return;
-    } catch (_) { bgmEl = null; }
-  }
-  if (!bgmEl) startProceduralMusic();
-  else if (bgmEl.paused) bgmEl.play().catch(() => {});
+  ensureAudio();
+  const mode = currentMusicMode();
+  if (mode !== musicMode) { musicMode = mode; musicModeSince = Date.now(); musicIdx = Math.floor(Math.random() * 4); playCloudTrack(); return; }
+  if (bgmEl && bgmEl.paused && bgmEl.src) bgmEl.play().catch(() => {});
+  else if (!bgmEl && !musicTimer) playCloudTrack();
 }
+if (typeof document !== 'undefined') setInterval(() => { if (S && S.settings?.music !== false && currentMusicMode() !== musicMode) startMusic(); }, 20000);
 function startProceduralMusic() {
+  if (typeof document === 'undefined') return;
   if (musicTimer || S?.settings?.music === false) return;
   if (!ensureAudio()) return;
   musicTick();
   musicTimer = setInterval(musicTick, 340);
 }
-function stopMusic() {
-  if (musicTimer) { clearInterval(musicTimer); musicTimer = null; }
-  if (bgmEl) bgmEl.pause();
-}
 function applyAudioSettings() {
   ensureAudio();
-  if (bgmEl) bgmEl.volume = (S?.settings?.musicVol ?? 0.5) * 0.7;
+  if (bgmEl) bgmEl.volume = (S?.settings?.musicVol ?? 0.5) * 0.75;
   if (S?.settings?.music === false) stopMusic(); else startMusic();
 }
 if (typeof document !== 'undefined') {
-  document.addEventListener('pointerdown', () => { ensureAudio(); startMusic(); }, { once: false });
+  document.addEventListener('pointerdown', (e) => {
+    ensureAudio(); startMusic();
+    const btn = e.target.closest('button');
+    if (btn && !btn.disabled) sfx(btn.classList.contains('build-item') ? 'select' : 'click');
+  });
 }
 
 
