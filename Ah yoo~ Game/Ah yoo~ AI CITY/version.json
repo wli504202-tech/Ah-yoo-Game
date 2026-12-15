@@ -3,13 +3,13 @@
   "downloadFolder": "download/ai-city",
   "executable": "AI CITY.exe",
   "gameId": "ai-city",
-  "installer": "AI-CITY-Setup-1.5.0.exe",
+  "installer": "AI-CITY-Setup-1.6.0.exe",
   "name": "AI CITY — 智慧城市",
-  "notes": "UI 按鈕全面 Q 版化：手繪圖示按鈕、建築卡換 3D 精靈圖、居民換 Q 版人物與駱駝車、效能優化、修復應用程式圖示。",
-  "releaseTag": "v1.5.0_AI_CITY",
+  "notes": "新增音訊：背景音樂（沙漠小鎮旋律循環，可放 assets/music/bgm.mp3 換成自製音樂）、建造/拆除/金幣/任務/升級等音效、設定可調音樂與音效音量。",
+  "releaseTag": "v1.6.0_AI_CITY",
   "silentInstallArgs": [
     "/S"
   ],
-  "version": "1.5.0",
-  "zip": "AI-CITY-Windows-1.5.0.zip"
+  "version": "1.6.0",
+  "zip": "AI-CITY-Windows-1.6.0.zip"
 }

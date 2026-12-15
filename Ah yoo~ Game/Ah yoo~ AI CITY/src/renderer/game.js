@@ -1,5 +1,5 @@
 'use strict';
-/* AI CITY — 智慧城市 v1.5.0
+/* AI CITY — 智慧城市 v1.6.0
    城市建設 / 經營模擬 / 資源管理 / 居民生活模擬。
    帳號：優先抓 Ah yoo~ Game 啟動器帶入的帳號（名稱、頭像、ID）；
    抓不到時顯示遊戲自己的登入 UI（本地帳號 / Google 綁定）。
@@ -111,7 +111,7 @@ function newSave() {
   const cities = {};
   for (const w of WORLDS) cities[w.id] = emptyCity(w.theme);
   seedCity(cities.main, 'city'); seedCity(cities.port, 'port'); seedCity(cities.space, 'space');
-  return { version: 1, accountId: account.id, currentWorld: 'main', cities, settings: { music: false, effects: true, autosave: true, sound: true, guideDone: false }, updatedAt: Date.now() };
+  return { version: 1, accountId: account.id, currentWorld: 'main', cities, settings: { music: true, musicVol: 0.5, sfxVol: 0.8, effects: true, autosave: true, sound: true, guideDone: false }, updatedAt: Date.now() };
 }
 function seedCity(c, theme) {
   const put = (x, y, type, level = 1) => { if (c.grid[y] && c.grid[y][x] === null) c.grid[y][x] = { type, level }; };
@@ -393,7 +393,7 @@ function checkQuests() {
     if (stage.goals.every(([key, target]) => goalValue(key) >= target)) {
       c.money += stage.reward; c.stage++;
       logCity(`完成${stage.name}，獎勵 $${fmt(stage.reward)}，解鎖：${stage.unlock}`);
-      showModal('任務完成 🎉', `<b>${esc(stage.name)}</b><br>獎勵 $${fmt(stage.reward)} 已入帳。<br>新解鎖：${esc(stage.unlock)}`, [{ label: '太好了，繼續建設', primary: true, fn: () => {} }]);
+      sfx('quest'); showModal('任務完成 🎉', `<b>${esc(stage.name)}</b><br>獎勵 $${fmt(stage.reward)} 已入帳。<br>新解鎖：${esc(stage.unlock)}`, [{ label: '太好了，繼續建設', primary: true, fn: () => {} }]);
       if (c.stage >= 3) unlockAchievement('stage3');
       if (c.stage >= 6) unlockAchievement('stage6');
       renderBuildItems();
@@ -412,7 +412,7 @@ function checkQuests() {
     const value = q.key === 'park' ? (stats.counts.park || 0) : goalValue(q.key);
     if (value >= q.target) {
       c.money += q.reward;
-      toast(`支線任務完成：${q.text}（+$${fmt(q.reward)}）`);
+      sfx('coin'); toast(`支線任務完成：${q.text}（+$${fmt(q.reward)}）`);
       logCity(`支線任務完成：${q.text}，獎勵 $${fmt(q.reward)}`);
       c.sideQuest = null;
     }
@@ -535,7 +535,7 @@ function tick() {
     computeStats();
     c.money += stats.monthlyNet;
     logCity(`月結算：稅收 $${fmt(stats.monthlyTax)} − 維護 $${fmt(stats.upkeep)} = ${stats.monthlyNet >= 0 ? '+' : ''}$${fmt(stats.monthlyNet)}`);
-    toast(`月結算完成：${stats.monthlyNet >= 0 ? '盈餘' : '赤字'} $${fmt(Math.abs(stats.monthlyNet))}`);
+    sfx(stats.monthlyNet >= 0 ? 'coin' : 'error'); toast(`月結算完成：${stats.monthlyNet >= 0 ? '盈餘' : '赤字'} $${fmt(Math.abs(stats.monthlyNet))}`);
     if (c.money < 0) showModal('財政警告', '城市資金已透支！請提高稅率、減少維護費，或發展商業與工業增加稅收。資金低於 -$50,000 時城市將被接管。', [{ label: '知道了，我來處理', primary: true, fn: () => {} }]);
     if (S.settings.autosave) persist('auto');
   }
@@ -595,23 +595,141 @@ function drawParticles() {
   }
   ctx.globalAlpha = 1;
 }
-let audioCtx = null;
-function sfx(kind = 'click') {
-  if (!S?.settings?.sound) return;
+/* ---------------- 音訊：背景音樂＋音效 ----------------
+   背景音樂優先播放 assets/music/bgm.mp3（把 AI 生成的音樂放這裡即可），
+   沒有檔案時用程序生成的沙漠小鎮旋律（撥弦＋手鼓＋暖墊）循環。 */
+let audioCtx = null, sfxGain = null, musicGain = null, musicTimer = null, musicStep = 0, bgmEl = null, bgmTried = false;
+function ensureAudio() {
+  if (typeof window === 'undefined') return null;
   try {
     audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
-    const notes = { click: [660], build: [523, 784], save: [659, 880], error: [220], event: [440, 554, 659], win: [523, 659, 784, 1046] }[kind] || [660];
-    notes.forEach((freq, i) => {
-      const o = audioCtx.createOscillator(), g = audioCtx.createGain();
-      o.type = 'sine'; o.frequency.value = freq;
-      g.gain.setValueAtTime(0.0001, audioCtx.currentTime + i * 0.09);
-      g.gain.exponentialRampToValueAtTime(0.08, audioCtx.currentTime + i * 0.09 + 0.02);
-      g.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + i * 0.09 + 0.22);
-      o.connect(g).connect(audioCtx.destination);
-      o.start(audioCtx.currentTime + i * 0.09); o.stop(audioCtx.currentTime + i * 0.09 + 0.25);
-    });
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    if (!sfxGain) {
+      sfxGain = audioCtx.createGain(); sfxGain.connect(audioCtx.destination);
+      musicGain = audioCtx.createGain(); musicGain.connect(audioCtx.destination);
+    }
+    sfxGain.gain.value = (S?.settings?.sfxVol ?? 0.8) * 0.9;
+    musicGain.gain.value = (S?.settings?.musicVol ?? 0.5) * 0.5;
+    return audioCtx;
+  } catch (_) { return null; }
+}
+function tone(freq, t0, dur, type = 'sine', vol = 0.12, dest = null, slideTo = null) {
+  const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+  o.type = type; o.frequency.setValueAtTime(freq, t0);
+  if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, t0 + dur);
+  g.gain.setValueAtTime(0.0001, t0);
+  g.gain.exponentialRampToValueAtTime(vol, t0 + 0.015);
+  g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  o.connect(g).connect(dest || sfxGain);
+  o.start(t0); o.stop(t0 + dur + 0.05);
+}
+function noiseBurst(t0, dur, vol = 0.1, freq = 800) {
+  const len = Math.max(1, audioCtx.sampleRate * dur);
+  const buf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+  const d = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len);
+  const src = audioCtx.createBufferSource(); src.buffer = buf;
+  const f = audioCtx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = freq;
+  const g = audioCtx.createGain(); g.gain.value = vol;
+  src.connect(f).connect(g).connect(sfxGain);
+  src.start(t0);
+}
+function sfx(kind = 'click') {
+  if (S?.settings?.sound === false) return;
+  if (!ensureAudio()) return;
+  try {
+    const t = audioCtx.currentTime;
+    const seq = (notes, type = 'triangle', vol = 0.11, gap = 0.09, dur = 0.28) =>
+      notes.forEach((f, i) => tone(f, t + i * gap, dur, type, vol));
+    switch (kind) {
+      case 'click': tone(740, t, 0.09, 'triangle', 0.07, null, 980); break;
+      case 'open': seq([523, 784], 'sine', 0.08, 0.07, 0.22); break;
+      case 'close': seq([784, 523], 'sine', 0.07, 0.07, 0.2); break;
+      case 'select': tone(880, t, 0.12, 'sine', 0.08); tone(1320, t + 0.05, 0.14, 'sine', 0.05); break;
+      case 'build': noiseBurst(t, 0.16, 0.16, 320); tone(196, t, 0.22, 'sine', 0.16, null, 130); seq([659, 880, 1046], 'triangle', 0.09, 0.08, 0.3); break;
+      case 'demolish': noiseBurst(t, 0.35, 0.2, 240); tone(160, t, 0.4, 'sawtooth', 0.05, null, 70); break;
+      case 'coin': seq([988, 1319, 1568], 'square', 0.035, 0.06, 0.18); break;
+      case 'save': seq([659, 880], 'sine', 0.09, 0.1, 0.3); break;
+      case 'error': tone(220, t, 0.22, 'square', 0.05, null, 185); tone(185, t + 0.14, 0.26, 'square', 0.05, null, 155); break;
+      case 'event': seq([440, 554, 659], 'triangle', 0.1, 0.12, 0.4); break;
+      case 'quest': seq([784, 988, 1175, 1568], 'triangle', 0.1, 0.09, 0.4); break;
+      case 'levelup': seq([523, 659, 784, 1046, 1319], 'triangle', 0.11, 0.09, 0.5); noiseBurst(t + 0.36, 0.3, 0.05, 5200); break;
+      case 'win': seq([523, 659, 784, 1046], 'triangle', 0.11, 0.11, 0.55); break;
+      default: tone(660, t, 0.12, 'sine', 0.08);
+    }
   } catch (_) { /* 音效失敗不影響遊戲 */ }
 }
+/* 程序沙漠旋律：D 五聲音階撥弦＋手鼓，16 步循環 */
+const MUSIC_SCALE = [293.66, 349.23, 392, 440, 523.25, 587.33, 698.46, 783.99];
+const MUSIC_MELODY = [4, -1, 3, 4, 5, -1, 4, 3, 2, -1, 3, 2, 1, -1, 2, -1,
+                      4, -1, 3, 4, 6, -1, 5, 4, 3, 4, 2, -1, 1, 2, -1, -1];
+const MUSIC_BASS = [146.83, 146.83, 174.61, 196];
+function musicTick() {
+  if (!audioCtx || S?.settings?.music === false) return;
+  const t = audioCtx.currentTime + 0.05;
+  const step = musicStep % 32;
+  const note = MUSIC_MELODY[step];
+  if (note >= 0) {
+    tone(MUSIC_SCALE[note], t, 0.55, 'triangle', 0.16, musicGain);
+    tone(MUSIC_SCALE[note] * 2, t, 0.25, 'sine', 0.035, musicGain);
+  }
+  if (step % 8 === 0) tone(MUSIC_BASS[(step / 8) | 0], t, 1.6, 'sine', 0.14, musicGain);
+  if (step % 4 === 2) { // 手鼓
+    const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    o.type = 'sine'; o.frequency.setValueAtTime(150, t);
+    o.frequency.exponentialRampToValueAtTime(75, t + 0.14);
+    g.gain.setValueAtTime(0.14, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.16);
+    o.connect(g).connect(musicGain); o.start(t); o.stop(t + 0.2);
+  }
+  if (step % 2 === 1) { // 沙鈴
+    const len = audioCtx.sampleRate * 0.05;
+    const buf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len);
+    const src = audioCtx.createBufferSource(); src.buffer = buf;
+    const f = audioCtx.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = 6000;
+    const g = audioCtx.createGain(); g.gain.value = 0.025;
+    src.connect(f).connect(g).connect(musicGain); src.start(t);
+  }
+  musicStep++;
+}
+function startMusic() {
+  if (S?.settings?.music === false) return;
+  if (!ensureAudio()) return;
+  if (!bgmTried) {
+    bgmTried = true;
+    try {
+      bgmEl = new Audio('assets/music/bgm.mp3');
+      bgmEl.loop = true;
+      bgmEl.volume = (S?.settings?.musicVol ?? 0.5) * 0.7;
+      bgmEl.play().then(() => { /* 有音樂檔案就用檔案 */ })
+        .catch(() => { bgmEl = null; startProceduralMusic(); });
+      bgmEl.onerror = () => { bgmEl = null; startProceduralMusic(); };
+      return;
+    } catch (_) { bgmEl = null; }
+  }
+  if (!bgmEl) startProceduralMusic();
+  else if (bgmEl.paused) bgmEl.play().catch(() => {});
+}
+function startProceduralMusic() {
+  if (musicTimer || S?.settings?.music === false) return;
+  if (!ensureAudio()) return;
+  musicTick();
+  musicTimer = setInterval(musicTick, 340);
+}
+function stopMusic() {
+  if (musicTimer) { clearInterval(musicTimer); musicTimer = null; }
+  if (bgmEl) bgmEl.pause();
+}
+function applyAudioSettings() {
+  ensureAudio();
+  if (bgmEl) bgmEl.volume = (S?.settings?.musicVol ?? 0.5) * 0.7;
+  if (S?.settings?.music === false) stopMusic(); else startMusic();
+}
+if (typeof document !== 'undefined') {
+  document.addEventListener('pointerdown', () => { ensureAudio(); startMusic(); }, { once: false });
+}
+
 
 /* Q 版手繪精靈圖（生成素材去背切片） */
 const SPRITES = {};
@@ -1077,11 +1195,11 @@ function placeAt(x, y) {
     if (!existing) return;
     const refund = Math.round(CATALOG[existing.type].cost * 0.3);
     c.grid[y][x] = null; c.money += refund; selectedCell = null;
-    toast(`已拆除${CATALOG[existing.type].name}，退還 $${fmt(refund)}`);
+    sfx('demolish'); toast(`已拆除${CATALOG[existing.type].name}，退還 $${fmt(refund)}`);
     computeStats(); refreshAll(); renderInfoPanel(); return;
   }
   if (selectedTool && CATALOG[selectedTool]) {
-    if (existing) { toast('這格已經有建築了，先拆除或選空地。'); return; }
+    if (existing) { sfx('error'); toast('這格已經有建築了，先拆除或選空地。'); return; }
     const def = CATALOG[selectedTool], cost = buildCost(def);
     if (c.money < cost) { toast(`資金不足：${def.name} 需要 $${fmt(cost)}`); return; }
     c.money -= cost;
@@ -1127,7 +1245,7 @@ function renderInfoPanel() {
   if (up) up.onclick = () => {
     if (c.money < upCost) { toast('資金不足，無法升級'); return; }
     c.money -= upCost; cell.level = lv + 1;
-    spawnParticles(selectedCell.x, selectedCell.y, '#54d8ff', 30); sfx('win');
+    spawnParticles(selectedCell.x, selectedCell.y, '#54d8ff', 30); sfx('levelup');
     toast(`${def.name} 升級到 Lv.${cell.level}！產能提升。`);
     computeStats(); refreshAll(); renderInfoPanel();
   };
@@ -1238,6 +1356,9 @@ function renderPanel(name) {
         <label class="kv"><span>自動存檔（每月）</span><input type="checkbox" id="setAutosave" ${S.settings.autosave ? 'checked' : ''}></label>
         <label class="kv"><span>天氣與雲朵特效</span><input type="checkbox" id="setEffects" ${S.settings.effects ? 'checked' : ''}></label>
         <label class="kv"><span>介面音效</span><input type="checkbox" id="setSound" ${S.settings.sound !== false ? 'checked' : ''}></label>
+        <label class="kv"><span>背景音樂</span><input type="checkbox" id="setMusic" ${S.settings.music !== false ? 'checked' : ''}></label>
+        <label class="kv"><span>音樂音量</span><input type="range" id="setMusicVol" min="0" max="100" value="${Math.round((S.settings.musicVol ?? 0.5) * 100)}"></label>
+        <label class="kv"><span>音效音量</span><input type="range" id="setSfxVol" min="0" max="100" value="${Math.round((S.settings.sfxVol ?? 0.8) * 100)}"></label>
       </div>
       <div class="card"><h3>操作說明</h3><div class="muted">
         拖曳：移動地圖<br>滾輪 / 雙指：縮放<br>點空地：建造所選建築<br>點建築：查看資訊、升級、拆除<br>右鍵 / Esc：取消工具<br>小地圖點擊：移動視角</div></div>
@@ -1245,6 +1366,11 @@ function renderPanel(name) {
     $('setAutosave').onchange = (e) => { S.settings.autosave = e.target.checked; persist('auto'); };
     $('setEffects').onchange = (e) => { S.settings.effects = e.target.checked; persist('auto'); };
     $('setSound').onchange = (e) => { S.settings.sound = e.target.checked; persist('auto'); if (e.target.checked) sfx('save'); };
+    $('setMusic').onchange = (e) => { S.settings.music = e.target.checked; persist('auto'); applyAudioSettings(); };
+    $('setMusicVol').oninput = (e) => { S.settings.musicVol = e.target.value / 100; applyAudioSettings(); };
+    $('setMusicVol').onchange = () => persist('auto');
+    $('setSfxVol').oninput = (e) => { S.settings.sfxVol = e.target.value / 100; ensureAudio(); };
+    $('setSfxVol').onchange = () => { persist('auto'); sfx('select'); };
     $('backHomeBtn').onclick = async () => { await persist('auto'); renderWorldList(); $('gameView').hidden = true; $('homeView').hidden = false; };
   }
 }
