@@ -37,13 +37,13 @@ Google 帳號在存檔面板有「上傳雲端／下載雲端」按鈕，會呼�
 npm install
 npm start        # 以 Electron 啟動
 npm test         # 無頭模擬邏輯測試
-npm run dist     # 打包 Windows NSIS 安裝檔（dist/AI-CITY-Setup-1.6.1.exe）
+npm run dist     # 打包 Windows NSIS 安裝檔（dist/AI-CITY-Setup-1.7.0.exe）
 ```
 
 - 主程式：`AI CITY.exe`
-- 安裝檔：`AI-CITY-Setup-1.6.1.exe`（可選安裝路徑、桌面與開始功能表捷徑、支援靜默安裝 `/S`）
-- 免安裝版：`AI-CITY-Windows-1.6.1.zip`（解壓後直接執行 `AI CITY.exe`；啟動器下載到 `download/ai-city/` 解壓後尋找主程式）
-- GitHub Release 建議：Tag `v1.6.1_AI_CITY`、Title `AI CITY — 智慧城市 v1.6.1`
+- 安裝檔：`AI-CITY-Setup-1.7.0.exe`（可選安裝路徑、桌面與開始功能表捷徑、支援靜默安裝 `/S`）
+- 免安裝版：`AI-CITY-Windows-1.7.0.zip`（解壓後直接執行 `AI CITY.exe`；啟動器下載到 `download/ai-city/` 解壓後尋找主程式）
+- GitHub Release 建議：Tag `v1.7.0_AI_CITY`、Title `AI CITY — 智慧城市 v1.7.0`
 
 ## 目錄
 

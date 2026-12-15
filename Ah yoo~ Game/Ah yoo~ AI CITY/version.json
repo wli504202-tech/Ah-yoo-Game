@@ -1,15 +1,8 @@
 {
-  "accountArg": "--ahyoo-account=<base64url-json>",
-  "downloadFolder": "download/ai-city",
-  "executable": "AI CITY.exe",
   "gameId": "ai-city",
-  "installer": "AI-CITY-Setup-1.6.1.exe",
-  "name": "AI CITY — 智慧城市",
-  "notes": "修復按鈕音效與 3D 按壓感（懸停放大、按下壓下）；背景音樂改從 GitHub 雲端串流，白天主題曲與夜晚主題曲各 4 首輪播，離線自動退回內建旋律。",
-  "releaseTag": "v1.6.1_AI_CITY",
-  "silentInstallArgs": [
-    "/S"
-  ],
-  "version": "1.6.1",
-  "zip": "AI-CITY-Windows-1.6.1.zip"
+  "name": "AI CITY",
+  "version": "1.7.0",
+  "executable": "AI CITY.exe",
+  "releaseTag": "v1.7.0_AI_CITY",
+  "updatedAt": "2026-12-15"
 }
